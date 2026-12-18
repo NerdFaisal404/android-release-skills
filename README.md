@@ -8,6 +8,14 @@ Three [Agent Skills](https://agentskills.io/specification) for preparing a new A
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Check the phone and tablet layouts, capture real app screens, localize listing copy and artwork, and verify the export. Includes optional App Store asset preparation. |
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connect Google Play to RevenueCat, map subscriptions or one-time purchases to entitlements, and test purchase and restore flows. |
 
+## Example from a Google Play release
+
+These listing assets were prepared for the first Android release of **Purrwheel Express**. The phone and tablet captures show the app’s English UI. Localized store headlines appear in English (U.S.), Turkish, and Modern Standard Arabic.
+
+| Phone | Tablets |
+| :---: | :---: |
+| <a href="examples/screenshots/purrwheel-phone-en-us.png"><img src="examples/screenshots/purrwheel-phone-en-us.png" width="192" alt="Purrwheel Express phone screenshot showing the first cat puzzle and its rotating seats"></a><br>English (U.S.) · Phone | <a href="examples/screenshots/purrwheel-tablet-7in-tr.png"><img src="examples/screenshots/purrwheel-tablet-7in-tr.png" width="300" alt="Turkish Google Play artwork showing a completed cat puzzle on a 7-inch tablet"></a><br>Turkish · 7-inch tablet<br><a href="examples/screenshots/purrwheel-tablet-10in-ar.png"><img src="examples/screenshots/purrwheel-tablet-10in-ar.png" width="300" alt="Arabic Google Play artwork showing the daily cat puzzle on a 10-inch tablet"></a><br>Arabic · 10-inch tablet |
+
 ## Install
 
 Run these commands from your app repository with a version of GitHub CLI that includes `gh skill install`.
@@ -42,4 +50,4 @@ The handoff includes the bundle and asset paths, supported devices, localization
 
 ## License
 
-[MIT](LICENSE)
+The skills and supporting code use the [MIT license](LICENSE). The Purrwheel Express artwork remains the app publisher’s property.

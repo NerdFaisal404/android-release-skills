@@ -17,7 +17,9 @@ license: MIT
 
 - Start with [Play Console and credentials](references/play-console.md) when connecting an app, setting up Play App Signing, auditing permissions, or diagnosing credential validation.
 - Use [Catalog and SDK](references/catalog-and-sdk.md) when mapping products, choosing an Android public SDK key, implementing checkout, or reconciling customer identity and restoration.
-- Use [Purchase verification](references/testing.md) to choose a test environment, verify checkout and delayed transactions, diagnose failures, and report release readiness.
+- Use [Purchase verification](references/testing.md) to verify the Play-installed build, run no-charge checkout and restore, and diagnose missing products or failed checkout.
+
+Verify reviewer access separately from sandbox purchase testing. For content behind a paywall, see the [Google Play release skill's App content guidance](../google-play-release/references/build-and-console.md#app-content) and [Google's reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846).
 
 Verify the effective variant and live provider state when access is available. Keep the Android client limited to the app-specific public SDK key. Protect Google service account JSON, RevenueCat secret and developer keys, signing keys, and test-account credentials in their authorized storage or integration endpoints.
 

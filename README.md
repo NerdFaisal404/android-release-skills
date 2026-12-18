@@ -4,9 +4,9 @@ Three [Agent Skills](https://agentskills.io/specification) for preparing a new A
 
 | Skill | What it covers |
 | --- | --- |
-| [`google-play-release`](skills/google-play-release/SKILL.md) | Verify the app ID and signed Android App Bundle, prepare the privacy policy and Play declarations, and stage a production release. Submit and verify it when authorized. |
+| [`google-play-release`](skills/google-play-release/SKILL.md) | Verify the signed Android App Bundle, prepare Play declarations and reviewer access, and stage or replace a production release. Submit it and verify its status when authorized. |
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Check the phone and tablet layouts, capture real app screens, localize listing copy and artwork, and verify the export. Includes optional App Store asset preparation. |
-| [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connect Google Play to RevenueCat, map subscriptions or one-time purchases to entitlements, and test purchase and restore flows. |
+| [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connect Google Play to RevenueCat, map subscriptions or one-time purchases to entitlements, and verify checkout and restore on a Play-installed test build. |
 
 ## Example from a Google Play release
 
@@ -15,6 +15,12 @@ These listing assets were prepared for the first Android release of **Purrwheel 
 | Phone | Tablets |
 | :---: | :---: |
 | <a href="examples/screenshots/purrwheel-phone-en-us.png"><img src="examples/screenshots/purrwheel-phone-en-us.png" width="192" alt="Purrwheel Express phone screenshot showing the first cat puzzle and its rotating seats"></a><br>English (U.S.) · Phone | <a href="examples/screenshots/purrwheel-tablet-7in-tr.png"><img src="examples/screenshots/purrwheel-tablet-7in-tr.png" width="300" alt="Turkish Google Play artwork showing a completed cat puzzle on a 7-inch tablet"></a><br>Turkish · 7-inch tablet<br><a href="examples/screenshots/purrwheel-tablet-10in-ar.png"><img src="examples/screenshots/purrwheel-tablet-10in-ar.png" width="300" alt="Arabic Google Play artwork showing the daily cat puzzle on a 10-inch tablet"></a><br>Arabic · 10-inch tablet |
+
+The release added a one-time ticket for the paid stations. A no-charge purchase succeeded on an earlier internal build. Signed build 1.0.1 (4) was installed from the internal track on the existing signed-in emulator and restored that test purchase. [Google Play Billing testing](https://developer.android.com/google/play/billing/test)
+
+The submission included private instructions for a demo with separate progress and access to the paid stations. On the Play-installed candidate, an invalid credential was rejected, a valid credential opened a paid Mirror Lake puzzle, and ending the demo returned the app to regular play. The release used no promo codes. [Google Play reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846)
+
+The older closed-test draft was discarded before build 4 was submitted to Production. The recorded status at handoff was **In review**, with automated checks still running. A full rollout was selected for 177 named markets plus Rest of World. Managed publishing was off, so approval would trigger publishing automatically. [Pre-review checks](https://support.google.com/googleplay/android-developer/answer/14807773) · [Review and publishing](https://support.google.com/googleplay/android-developer/answer/9859654)
 
 ## Install
 

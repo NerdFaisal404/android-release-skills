@@ -1,0 +1,317 @@
+"""Offline tests for the skill scripts. Run: python3 -m unittest discover tests"""
+
+import json
+import os
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PLAY = ROOT / "skills/google-play-release/scripts"
+ASSETS = ROOT / "skills/localized-store-assets/scripts"
+sys.path[:0] = [str(PLAY), str(ASSETS)]
+
+import release_state  # noqa: E402
+
+
+def png(path, width, height, alpha=False):
+    color = 6 if alpha else 2
+    row = b"\x00" + b"\x80" * (width * (4 if alpha else 3))
+    raw = zlib.compress(row * height)
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, color, 0, 0, 0))
+                     + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+def elf64(align):
+    header = bytearray(64)
+    header[:6] = b"\x7fELF\x02\x01"
+    struct.pack_into("<Q", header, 0x20, 64)
+    struct.pack_into("<HH", header, 0x36, 56, 1)
+    ph = bytearray(56)
+    struct.pack_into("<I", ph, 0, 1)
+    struct.pack_into("<Q", ph, 48, align)
+    return bytes(header + ph)
+
+
+def write_exec(path, body):
+    path.write_text(body)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+class Temp(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+
+class ReleaseStateTest(Temp):
+    def test_results_go_stale_when_build_changes(self):
+        state = self.tmp / "state.json"
+        aab = self.tmp / "a.aab"
+        aab.write_bytes(b"one")
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--package", "com.example", "--version-code", "3", "--artifact", str(aab))
+        run("record", "--id", "qa:onboarding", "--status", "passed", "--device", "phone")
+        self.assertEqual(run("gate", "--require", "qa:onboarding"), 0)
+        self.assertEqual(run("gate", "--require", "qa:launcher-icon"), 1)
+
+        aab.write_bytes(b"two")
+        run("init", "--version-code", "4", "--artifact", str(aab))
+        data = release_state.load(state)
+        self.assertEqual(len(release_state.current(data)), 0)
+        self.assertEqual(len(release_state.stale(data)), 1)
+        self.assertEqual(run("gate", "--require", "qa:onboarding"), 1)
+
+    def test_apk_then_aab_keeps_results_but_rebuild_makes_them_stale(self):
+        state = self.tmp / "state.json"
+        apk, aab = self.tmp / "app.apk", self.tmp / "app.aab"
+        apk.write_bytes(b"apk")
+        aab.write_bytes(b"aab")
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--package", "com.example", "--version-code", "14", "--artifact", str(apk))
+        run("record", "--id", "qa:onboarding", "--status", "passed")
+        run("init", "--version-code", "14", "--artifact", str(aab))
+        self.assertEqual(run("gate", "--require", "qa:onboarding"), 0)
+        aab.write_bytes(b"rebuilt aab")
+        run("init", "--artifact", str(aab))
+        data = release_state.load(state)
+        self.assertEqual(data["build"]["revision"], 2)
+        self.assertEqual(data["build"]["versionCode"], 14)
+        self.assertEqual(run("gate", "--require", "qa:onboarding"), 1)
+
+    def test_version_learned_later_keeps_results(self):
+        state = self.tmp / "state.json"
+        aab = self.tmp / "app.aab"
+        aab.write_bytes(b"aab")
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--artifact", str(aab))
+        run("record", "--id", "aab:signer", "--status", "passed")
+        run("init", "--version-code", "9", "--artifact", str(aab))
+        self.assertEqual(run("gate", "--require", "aab:signer"), 0)
+
+    def test_failed_check_blocks_and_version_mismatch_is_refused(self):
+        state = self.tmp / "state.json"
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--package", "com.example", "--version-code", "7")
+        run("record", "--id", "qa:launch", "--status", "failed", "--locale", "ar")
+        self.assertEqual(run("gate"), 1)
+        run("record", "--id", "qa:launch", "--status", "passed", "--locale", "ar")
+        self.assertEqual(run("gate", "--require", "qa:launch"), 0)
+        with self.assertRaises(SystemExit):
+            run("record", "--id", "qa:launch", "--status", "passed", "--version-code", "8")
+
+
+class AabCheckTest(Temp):
+    def make_aab(self, align):
+        aab = self.tmp / "app.aab"
+        with zipfile.ZipFile(aab, "w") as z:
+            z.writestr("base/manifest/AndroidManifest.xml", b"proto")
+            z.writestr("base/lib/arm64-v8a/libgame.so", elf64(align))
+            z.writestr("base/lib/armeabi-v7a/libgame.so", b"\x7fELF\x01\x01" + b"\x00" * 60)
+        return aab
+
+    def rows(self, *argv):
+        out = subprocess.run([sys.executable, str(PLAY / "aab_check.py"), "--json", *argv],
+                             capture_output=True, text=True, env=self.env)
+        return out.returncode, {r["id"]: r for r in json.loads(out.stdout)["checks"]}
+
+    def setUp(self):
+        super().setUp()
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        write_exec(bin_dir / "bundletool", """#!/bin/sh
+case "$1" in
+  validate) exit 0 ;;
+  dump) cat <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.app" android:versionCode="14" android:versionName="1.0.1">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application/>
+</manifest>
+XML
+;;
+esac
+""")
+        self.env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+    def test_unaligned_native_library_and_low_target_fail(self):
+        code, rows = self.rows(str(self.make_aab(4096)), "--expected-package", "com.example.app", "--min-target-sdk", "35")
+        self.assertEqual(code, 1)
+        self.assertEqual(rows["aab:structure"]["status"], "PASS")
+        self.assertEqual(rows["aab:manifest"]["status"], "PASS")
+        self.assertEqual(rows["aab:target-sdk"]["status"], "FAIL")
+        self.assertEqual(rows["aab:16kb"]["status"], "FAIL")
+        if shutil.which("keytool"):
+            self.assertEqual(rows["aab:signer"]["status"], "FAIL")
+
+    def test_wrong_package_fails_and_aligned_library_passes(self):
+        code, rows = self.rows(str(self.make_aab(16384)), "--expected-package", "com.other")
+        self.assertEqual(rows["aab:manifest"]["status"], "FAIL")
+        self.assertEqual(rows["aab:16kb"]["status"], "PASS")
+
+    @unittest.skipUnless(shutil.which("keytool") and shutil.which("jarsigner"), "needs a JDK")
+    def test_signed_bundle_matches_expected_fingerprint_and_records_state(self):
+        aab = self.make_aab(16384)
+        ks = self.tmp / "upload.jks"
+        subprocess.run(["keytool", "-genkeypair", "-keystore", str(ks), "-storepass", "secret1",
+                        "-keypass", "secret1", "-alias", "upload", "-keyalg", "RSA", "-keysize", "2048",
+                        "-dname", "CN=Test", "-validity", "2"], check=True, capture_output=True)
+        subprocess.run(["jarsigner", "-keystore", str(ks), "-storepass", "secret1", str(aab), "upload"],
+                       check=True, capture_output=True)
+        listing = subprocess.run(["keytool", "-list", "-v", "-keystore", str(ks), "-storepass", "secret1"],
+                                 capture_output=True, text=True).stdout
+        fp = listing.split("SHA256:")[1].split()[0]
+        state = self.tmp / "state.json"
+        code, rows = self.rows(str(aab), "--expected-sha256", fp.lower(), "--state", str(state))
+        self.assertEqual(code, 0, rows)
+        self.assertEqual(rows["aab:signer"]["status"], "PASS")
+        self.assertEqual(rows["aab:jarsigner"]["status"], "PASS")
+        data = release_state.load(state)
+        self.assertEqual(data["package"], "com.example.app")
+        self.assertEqual(data["build"]["versionCode"], 14)
+        self.assertEqual(release_state.gate(data, ["aab:signer", "aab:16kb"]), [])
+
+
+class AssetsCheckTest(Temp):
+    def good_pack(self):
+        gp = self.tmp / "Google-Play"
+        png(gp / "Shared/App-Icon.png", 512, 512, alpha=True)
+        loc = gp / "tr-TR"
+        png(loc / "Feature-Graphic.png", 1024, 500)
+        copy = loc / "Listing-Copy"
+        copy.mkdir(parents=True)
+        (copy / "App-Name.txt").write_text("Kedi Bulmacası", encoding="utf-8")
+        (copy / "Short-Description.txt").write_text("Kedileri yerleştir, bulmacayı çöz.", encoding="utf-8")
+        (copy / "Full-Description.txt").write_text("Uzun açıklama.", encoding="utf-8")
+        for group, size, count in (("phone", (1080, 1920), 2), ("tablet-10in", (1920, 1080), 4)):
+            for n in range(1, count + 1):
+                png(loc / f"Screenshots/{group}/{n:02d}.png", *size)
+                alt = loc / f"Screenshot-Alt-Text/{group}/{n:02d}-Alt-Text.txt"
+                alt.parent.mkdir(parents=True, exist_ok=True)
+                alt.write_text("Bir kedi bulmacası", encoding="utf-8")
+        (self.tmp / "START-HERE.md").write_text("build 14")
+        return loc
+
+    def run_check(self):
+        out = subprocess.run([sys.executable, str(ASSETS / "assets_check.py"), "--json", str(self.tmp)],
+                             capture_output=True, text=True)
+        return out.returncode, json.loads(out.stdout)
+
+    def test_good_pack_passes(self):
+        self.good_pack()
+        code, result = self.run_check()
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["warn"], 0, result)
+        self.assertEqual(result["screenshots"]["Google-Play/tr-TR/phone"], 2)
+
+    def test_problems_are_reported(self):
+        loc = self.good_pack()
+        png(loc / "Screenshots/phone/02.png", 1080, 1920, alpha=True)
+        png(loc / "Screenshots/phone/04.png", 1080, 3000)
+        png(loc / "Feature-Graphic.png", 1024, 512)
+        (loc / "Screenshots/phone/notes.txt").write_text("x")
+        (loc / "Listing-Copy/App-Name.txt").write_text("x" * 31, encoding="utf-8")
+        code, result = self.run_check()
+        messages = " | ".join(r["message"] for r in result["problems"] if r["status"] == "FAIL")
+        self.assertEqual(code, 1)
+        for expected in ("alpha", "aspect ratio", "1024x500", "image-only", "gaps", "App-Name.txt"):
+            self.assertIn(expected, messages)
+
+
+class QaRunTest(Temp):
+    FAKE_ADB = r"""#!/usr/bin/env bash
+log="$FAKE_LOG"; echo "$*" >>"$log"
+[[ "$1" == devices ]] && { printf 'List of devices attached\nemulator-5554\tdevice\n'; exit 0; }
+shift 2
+case "$1 $2" in
+  "shell getprop") case "$3" in ro.product.model) echo "Pixel Tablet";; ro.build.version.sdk) echo 35;; *) echo;; esac ;;
+  "shell wm") [[ "$3" == size ]] && echo "Physical size: 2560x1600" || echo "Physical density: 320" ;;
+  "shell pm") echo "package:/data/app/base.apk" ;;
+  "shell dumpsys") echo "versionCode=14 minSdk=24 targetSdk=35"; echo "versionName=1.0.1" ;;
+  "shell pidof") [[ -n "$FAKE_DEAD" ]] && exit 1; echo 4242 ;;
+  "shell cmd") [[ "$4" == get-app-locales ]] && echo "Locales for com.example for user 0 are []"; exit 0 ;;
+  "exec-out screencap") printf 'PNG' ;;
+  "install -r") echo Success ;;
+  *) exit 0 ;;
+esac
+"""
+
+    def run_qa(self, *extra, dead=False):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        write_exec(bin_dir / "adb", self.FAKE_ADB)
+        env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(self.tmp / "adb.log"))
+        if dead:
+            env["FAKE_DEAD"] = "1"
+        return subprocess.run(["bash", str(PLAY / "qa_run.sh"), "--package", "com.example", "--wait", "0",
+                               "--out", str(self.tmp / "qa"), *extra], capture_output=True, text=True, env=env)
+
+    def test_tablet_locales_and_state(self):
+        state = self.tmp / "state.json"
+        release_state.main(["--state", str(state), "init", "--package", "com.example", "--version-code", "14"])
+        out = self.run_qa("--locales", "tr-TR,ar", "--state", str(state))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("tablet sw800dp", out.stdout)
+        self.assertIn("set-app-locales com.example --locales ar", (self.tmp / "adb.log").read_text())
+        data = release_state.load(state)
+        self.assertEqual(sorted(c["locale"] for c in data["checks"]), ["", "ar", "tr-TR"])
+        self.assertEqual(release_state.gate(data, ["qa:launch"]), [])
+
+    def test_dead_process_fails(self):
+        out = self.run_qa(dead=True)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("process not running", out.stdout)
+
+
+class PreflightTest(Temp):
+    def test_reads_gradle_kts_identity_and_flavors(self):
+        app = self.tmp / "app"
+        app.mkdir()
+        (self.tmp / "settings.gradle.kts").write_text('include(":app")')
+        (app / "build.gradle.kts").write_text("""
+plugins { id("com.android.application") }
+android {
+    namespace = "com.example.app"
+    defaultConfig {
+        applicationId = "com.example.app"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 14
+        versionName = "1.0.1"
+    }
+    flavorDimensions += "tier"
+    productFlavors {
+        create("free") { dimension = "tier" }
+        create("pro") { dimension = "tier" }
+    }
+    buildTypes { release { signingConfig = signingConfigs.getByName("release") } }
+}
+""")
+        out = subprocess.run([sys.executable, str(PLAY / "preflight.py"), str(self.tmp), "--json", "--no-devices"],
+                             capture_output=True, text=True)
+        result = json.loads(out.stdout)
+        found = result["apps"][0]
+        self.assertEqual(result["type"], ["gradle"])
+        self.assertEqual(found["applicationId"], "com.example.app")
+        self.assertEqual(found["versionCode"], "14")
+        self.assertEqual(found["targetSdk"], "35")
+        self.assertEqual(found["flavors"], ["free", "pro"])
+        self.assertTrue(found["releaseSigning"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -207,6 +207,21 @@ def check_native(aab, names, report):
         report.add("PASS", "aab:16kb", f"{checked} 64-bit libraries have 16 KB LOAD alignment")
 
 
+BUNDLE_CHECKS = ("aab:structure", "aab:validate", "aab:manifest", "aab:signer", "aab:jarsigner", "aab:16kb")
+
+
+def already_passed(state_path, aab):
+    """True when the ledger's current build is this exact AAB and every bundle check passed."""
+    if not Path(state_path).exists():
+        return False
+    data = release_state.load(state_path)
+    known = ((data.get("build") or {}).get("artifacts") or {}).get("aab", {}).get("sha256")
+    if not known or known != release_state.sha256_file(aab):
+        return False
+    checks = release_state.current(data)
+    return all(release_state.satisfied(checks, i) for i in BUNDLE_CHECKS)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("aab", type=Path)
@@ -217,10 +232,14 @@ def main(argv=None):
     parser.add_argument("--min-target-sdk", type=int, help="current Play target API requirement")
     parser.add_argument("--state", type=Path, help="record results in this release ledger")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--force", action="store_true", help="rerun even if this exact bundle already passed")
     args = parser.parse_args(argv)
 
     if not args.aab.is_file():
         raise SystemExit(f"error: {args.aab} not found")
+    if args.state and not args.force and already_passed(args.state, args.aab):
+        print(f"SKIP aab:*           {args.aab.name} already passed every bundle check in {args.state}; --force to rerun")
+        return 0
     report = Report()
     names = check_structure(args.aab, report)
     info = check_manifest(bundletool_cmd(args.bundletool), args.aab, args, report)
@@ -237,7 +256,7 @@ def main(argv=None):
                 status = {"PASS": "passed", "FAIL": "failed", "SKIP": "not_run"}[row["status"]]
                 if row["status"] == "SKIP" and row["detail"].startswith("no "):
                     status = "not_applicable"
-                release_state.record(data, row["id"], status, note=row["detail"][:160])
+                release_state.record(data, row["id"], status, note=row["detail"][:160] or row["status"].lower())
         release_state.save(args.state, data)
 
     if args.json:

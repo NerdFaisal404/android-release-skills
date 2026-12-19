@@ -9,6 +9,8 @@ being reused.
   release_state.py record --id qa:onboarding --status passed --device "Pixel 8 emulator API 35" --locale tr-TR --evidence qa/01.png
   release_state.py show
   release_state.py gate --require qa:onboarding qa:launcher-icon
+  release_state.py next          # first unfinished stage; finished stages are skipped
+  release_state.py clean [--yes] # remove captures that only stale results point to
 """
 
 import argparse
@@ -23,6 +25,22 @@ SCHEMA = 1
 DEFAULT_PATH = Path(".release/state.json")
 STATUSES = ("passed", "failed", "blocked", "not_run", "not_applicable")
 OK_STATUSES = ("passed", "not_applicable")
+NEEDS_REASON = ("failed", "blocked", "not_applicable")
+
+# Release stages in order. A stage is done when every listed check (or a check under that
+# id prefix) passed or was marked not applicable with a reason for the current build.
+STAGES = (
+    ("device-qa", ("qa:launch", "qa:onboarding", "qa:home", "qa:locale", "qa:launcher-icon"),
+     "qa_run.sh --state, then hands-on checks recorded with record"),
+    ("purchase-model", ("billing:model",), "inspect purchase paths; record billing:model"),
+    ("play-record", ("play:record",), "find or create the Play app record"),
+    ("bundle", ("aab:structure", "aab:validate", "aab:manifest", "aab:signer", "aab:jarsigner", "aab:16kb"),
+     "aab_check.py <aab> --state"),
+    ("billing", ("billing:catalog", "billing:checkout", "billing:restore"), "verify on the Play-installed candidate"),
+    ("store-assets", ("assets:pack", "listing:copy"), "assets_check.py <pack>, then record assets:pack and listing:copy"),
+    ("release-draft", ("play:delivery", "play:draft"), "test-track delivery and saved release draft"),
+    ("publish", ("play:status",), "authorized submit or publish, then record play:status"),
+)
 
 
 def now():
@@ -112,6 +130,8 @@ def set_build(data, package=None, version_code=None, version_name=None, artifact
 def record(data, check_id, status, device="", locale="", evidence="", note="", version_code=None):
     if status not in STATUSES:
         raise SystemExit(f"error: status must be one of {', '.join(STATUSES)}")
+    if status in NEEDS_REASON and not note.strip():
+        raise SystemExit(f"error: {status} needs --note with the reason, so a later session knows why")
     build = data.get("build")
     if not build:
         raise SystemExit("error: no build in the ledger; run init first")
@@ -132,7 +152,8 @@ def record(data, check_id, status, device="", locale="", evidence="", note="", v
     }
     checks = [
         c for c in data["checks"]
-        if not (c["id"] == check_id and c.get("device", "") == device and c.get("locale", "") == locale)
+        if not (c["id"] == check_id and c.get("device", "") == device and c.get("locale", "")
+                == locale and c.get("build") == entry["build"])
     ]
     checks.append(entry)
     data["checks"] = checks
@@ -163,6 +184,49 @@ def gate(data, required=()):
         if check_id not in present and not any(c["id"].startswith(check_id + ":") and c["status"] in OK_STATUSES for c in checks):
             problems.append(f"missing: {check_id}")
     return problems
+
+
+def satisfied(checks, check_id):
+    """passed / not_applicable for this id or any id under it; None when nothing recorded."""
+    hits = [c for c in checks if c["id"] == check_id or c["id"].startswith(check_id + ":")]
+    if not hits:
+        return None
+    return all(c["status"] in OK_STATUSES for c in hits)
+
+
+def stages(data):
+    """Return [(name, state, missing, hint)] with state done / skipped / open."""
+    checks = current(data)
+    model = [c for c in checks if c["id"] == "billing:model"]
+    no_purchases = bool(model) and all(c["status"] == "not_applicable" for c in model)
+    rows = []
+    for name, required, hint in STAGES:
+        if name == "billing" and no_purchases:
+            rows.append((name, "skipped", [], "no in-app purchases (billing:model)"))
+            continue
+        missing = [i for i in required if not satisfied(checks, i)]
+        rows.append((name, "done" if not missing else "open", missing, hint))
+    return rows
+
+
+def next_stage(data):
+    for row in stages(data):
+        if row[1] == "open":
+            return row
+    return None
+
+
+def evidence_cleanup(data, root):
+    """Files under the ledger folder referenced only by stale results."""
+    keep = {c["evidence"] for c in current(data) if c.get("evidence")}
+    old = {c["evidence"] for c in stale(data) if c.get("evidence")} - keep
+    root = Path(root).resolve()
+    files = []
+    for ev in sorted(old):
+        path = Path(ev).resolve()
+        if path.is_file() and root in path.parents:
+            files.append(path)
+    return files
 
 
 def label(c):
@@ -218,6 +282,18 @@ def main(argv=None):
     p = sub.add_parser("show", help="print results for the current build")
     p.add_argument("--json", action="store_true")
 
+    p = sub.add_parser("has", help="exit 0 if this check already passed for the current build")
+    p.add_argument("--id", required=True)
+    p.add_argument("--device", default="")
+    p.add_argument("--locale", default="")
+    p.add_argument("--version-code", type=int)
+
+    p = sub.add_parser("next", help="show finished stages and the first open one")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("clean", help="drop results from earlier builds and delete their captures under the ledger folder")
+    p.add_argument("--yes", action="store_true", help="delete; without it, only list")
+
     p = sub.add_parser("gate", help="exit 1 if anything blocks the next stage")
     p.add_argument("--require", nargs="*", default=[], help="check ids (or id prefixes) that must have passed")
 
@@ -236,6 +312,41 @@ def main(argv=None):
         print(f"{entry['status'].upper()} {label(entry)}")
     elif args.command == "show":
         show(data, args.json)
+    elif args.command == "has":
+        build = data.get("build") or {}
+        if args.version_code is not None and build.get("versionCode") not in (None, args.version_code):
+            return 1
+        hit = any(c["id"] == args.id and c.get("device", "") == args.device and c.get("locale", "") == args.locale
+                  and c["status"] in OK_STATUSES for c in current(data))
+        return 0 if hit else 1
+    elif args.command == "next":
+        rows = stages(data)
+        if args.json:
+            print(json.dumps([{"stage": n, "state": st, "missing": m, "hint": h} for n, st, m, h in rows]))
+            return 0
+        if not data.get("build"):
+            print("NEXT  init        no build in the ledger; run preflight.py, then init or aab_check.py --state")
+            return 0
+        for name, state, missing, hint in rows:
+            if state == "open":
+                print(f"NEXT  {name:13} missing: {', '.join(missing)} | {hint}")
+                break
+            print(f"{state.upper():5} {name:13} {hint if state == 'skipped' else ''}".rstrip())
+        else:
+            print("DONE  all stages recorded for this build")
+    elif args.command == "clean":
+        files = evidence_cleanup(data, args.state.parent)
+        for path in files:
+            if args.yes:
+                path.unlink()
+            print(("DELETED " if args.yes else "STALE   ") + str(path))
+        dropped = len(stale(data))
+        if args.yes and dropped:
+            data["checks"] = current(data)
+            save(args.state, data)
+        verb = "removed" if args.yes else "found"
+        print(f"{verb} {len(files)} stale capture(s) and {dropped} stale result(s)"
+              + ("" if args.yes or not dropped else "; rerun with --yes to remove them"))
     elif args.command == "gate":
         problems = gate(data, args.require)
         for problem in problems:

@@ -2,18 +2,20 @@
 # Launch smoke test on one Android device, with per-app locale switching and screenshots.
 #
 #   qa_run.sh --serial emulator-5554 --package com.example.app [--apk app.apk] [--fresh]
-#             [--locales en-US,tr-TR,ar] [--out .release/qa] [--wait 6] [--state .release/state.json]
+#             [--locales en-US,tr-TR,ar] [--out .release/qa] [--wait 6] [--state .release/state.json] [--force]
 #
 # It installs (optional), launches, captures the first screen, checks that the process is
 # alive, and scans the crash buffer, once per locale. Screens are for the agent to inspect.
 # It does not tap through onboarding or the primary flow; the agent still does that.
 # --fresh uninstalls first and erases the app's data: use it only with the operator's consent.
+# With --state, a device and locale that already passed on the installed build is skipped (--force reruns).
+# Captures keep fixed names per device and locale, so a rerun replaces them instead of adding files.
 set -euo pipefail
 
-SERIAL="" PACKAGE="" APK="" FRESH=0 LOCALES="" OUT=".release/qa" WAIT=6 STATE=""
+SERIAL="" PACKAGE="" APK="" FRESH=0 LOCALES="" OUT=".release/qa" WAIT=6 STATE="" FORCE=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --serial) SERIAL="$2"; shift 2 ;;
@@ -24,6 +26,7 @@ while [[ $# -gt 0 ]]; do
     --out) OUT="$2"; shift 2 ;;
     --wait) WAIT="$2"; shift 2 ;;
     --state) STATE="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "unknown option: $1" >&2; usage 2 ;;
   esac
@@ -91,6 +94,11 @@ slug="$(tr -c 'A-Za-z0-9._-' '_' <<<"${model}-${form}" | sed 's/_*$//')"
 launch_check() { # label
   local label="$1" shot pid crash loc_arg=""
   [[ "$label" == default ]] || loc_arg="$label"
+  if [[ -n "$STATE" && $FORCE -eq 0 && -f "$STATE" ]] && python3 "$SCRIPT_DIR/release_state.py" --state "$STATE" has \
+      --id qa:launch --device "$DEVICE" --locale "$loc_arg" ${vcode:+--version-code "$vcode"}; then
+    printf '%-4s %-22s %s\n' SKIP "qa:launch${loc_arg:+ $loc_arg}" "already passed on this build; --force to rerun"
+    return
+  fi
   "${A[@]}" logcat -c >/dev/null 2>&1 || true
   sh_ am force-stop "$PACKAGE" >/dev/null || true
   sh_ monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null || true

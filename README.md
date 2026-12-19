@@ -44,7 +44,7 @@ Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP`
 | [`release_state.py`](skills/google-play-release/scripts/release_state.py) | A `.release/state.json` ledger tied to the build hash, with stale detection and a `gate` command for checkpoints |
 | [`assets_check.py`](skills/localized-store-assets/scripts/assets_check.py) | Store pack images, numbering, alt text, and listing copy limits for every locale |
 
-A resumed session runs `release_state.py show` and skips checks that already passed on the same build. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
+Each session starts with `preflight.py`, which lists release work already in the project (ledger, built bundles, fastlane or Gradle Play Publisher metadata, store packs, billing SDKs), and `release_state.py next`, which skips finished stages and names the first open one. The scripts skip checks that already passed on the same build. Every skipped or blocked check needs a recorded reason. `release_state.py clean` removes results and captures from earlier builds. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
 
 ## Install
 

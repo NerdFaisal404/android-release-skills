@@ -6,7 +6,7 @@ license: MIT
 
 # Localized store assets
 
-Prepare assets for the app, build, stores, languages, and device groups the user requested. For current rules, choose the relevant official references before export. Use the format tables and ZIP layout in [store-formats.md](references/store-formats.md).
+Prepare assets for the app, build, stores, languages, and device groups the user requested. First reuse what exists. If the project already keeps listing text in `fastlane/metadata/android/` or Gradle Play Publisher `play/listings/`, update those files. If it has a store pack, run `scripts/assets_check.py` on it and fix only what fails or is missing. With `google-play-release` installed, skip this work when `release_state.py next` already shows the `store-assets` stage done for the current build. For current rules, choose the relevant official references before export. Use the format tables and ZIP layout in [store-formats.md](references/store-formats.md).
 
 For a full Android release, follow `google-play-release` for sequencing. Start production screenshots after phone and tablet QA and any required Play billing verification pass for the candidate. Use diagnostic screenshots to report QA findings. For standalone capture, verify the screens and layouts being advertised on the intended devices before exporting. Listing copy and asset formatting work can use supplied, verified captures.
 

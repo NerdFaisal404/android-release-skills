@@ -4,12 +4,15 @@
   preflight.py [project_dir] [--json]
 
 Reports the project type, Gradle identifiers read statically from build files, signing
-setup, available release tools, and connected adb devices with phone/tablet class.
+setup, available release tools, connected adb devices with phone/tablet class, and release
+work that already exists in the project (ledger, built bundles, Play metadata, store packs,
+billing SDKs) so it is reused instead of recreated.
 Static values are hints: confirm the shipped identity with aab_check.py.
 """
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -122,6 +125,76 @@ def signing_files(root):
     return hits
 
 
+BILLING_SDKS = {
+    "com.revenuecat.purchases": "RevenueCat",
+    "purchases_flutter": "RevenueCat (Flutter)",
+    "react-native-purchases": "RevenueCat (React Native)",
+    "com.android.billingclient": "Play Billing Library",
+    "in_app_purchase": "in_app_purchase (Flutter)",
+    "react-native-iap": "react-native-iap",
+}
+
+
+def walk(root, max_depth=7):
+    """Yield files and folders under root. Skip caches and dependencies; inside build/ keep only outputs/."""
+    for current, dirs, files in os.walk(root):
+        rel = Path(current).relative_to(root).parts
+        inside_build = "build" in rel and "outputs" not in rel
+        if len(rel) >= max_depth:
+            dirs[:] = []
+        elif inside_build:
+            dirs[:] = [d for d in dirs if d == "outputs"]
+        else:
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS - {"build"}]
+        here = Path(current)
+        for name in dirs:
+            yield here / name
+        if not inside_build:
+            for name in files:
+                yield here / name
+
+
+def existing_work(root):
+    """Release work already present. Each item: kind, path, detail, and what to do with it."""
+    found = []
+    ledger = root / ".release/state.json"
+    if ledger.exists():
+        try:
+            data = json.loads(ledger.read_text(encoding="utf-8"))
+            build = data.get("build") or {}
+            detail = f"{data.get('package')} versionCode {build.get('versionCode')} with {len(data.get('checks', []))} result(s)"
+        except (ValueError, OSError):
+            detail = "unreadable"
+        found.append(("ledger", ledger, detail, "run release_state.py next and continue from the open stage"))
+    files = list(walk(root))
+    bundles = sorted((p for p in files if p.suffix in (".aab", ".apk") and "outputs" in p.parts),
+                     key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in bundles[:4]:
+        found.append(("artifact", p, f"{p.stat().st_size // 1024} KB",
+                      "reuse if it is the intended candidate; aab_check.py skips it when it already passed"))
+    for p in files:
+        parts = p.parts
+        if p.name == "Fastfile":
+            found.append(("fastlane", p, "", "use its lanes for builds and uploads"))
+        if p.is_dir() and parts[-3:-1] == ("metadata", "android"):
+            found.append(("play-metadata", p, "fastlane supply listing", "update these files instead of writing a new listing"))
+        if p.is_dir() and parts[-2:-1] == ("listings",) and "play" in parts:
+            found.append(("play-metadata", p, "Gradle Play Publisher listing", "update these files instead of writing a new listing"))
+        if p.name == "START-HERE.md" and (p.parent / "Google-Play").is_dir():
+            found.append(("store-pack", p.parent, "", "run assets_check.py on it before producing new assets"))
+        if p.name == "PRIVACY.md" or p.name.lower().startswith("privacy-policy"):
+            found.append(("privacy", p, "", "check it matches the public policy URL"))
+    if "com.github.triplet.play" in " ".join(t for _, t in app_build_files(root)):
+        found.append(("publisher", root, "Gradle Play Publisher plugin", "use its tasks for uploads"))
+    deps = " ".join(p.read_text(encoding="utf-8", errors="ignore") for p in files
+                    if p.name in ("build.gradle", "build.gradle.kts", "libs.versions.toml", "pubspec.yaml", "package.json"))
+    sdks = sorted({name for key, name in BILLING_SDKS.items() if key in deps})
+    if sdks:
+        found.append(("billing-sdk", root, ", ".join(sdks),
+                      "an SDK alone does not mean the build sells anything; confirm billing:model"))
+    return found
+
+
 def devices():
     if not shutil.which("adb"):
         return None
@@ -165,6 +238,7 @@ def main(argv=None):
         "signingFiles": signing_files(root),
         "tools": {t: bool(shutil.which(t)) for t in TOOLS},
         "devices": None if args.no_devices else devices(),
+        "existing": [{"kind": k, "path": str(p), "detail": d, "reuse": r} for k, p, d, r in existing_work(root)],
     }
     if args.json:
         print(json.dumps({k: v for k, v in result.items() if v not in (None, [])}))
@@ -188,6 +262,11 @@ def main(argv=None):
         kind = "emulator" if d.get("emulator") else "physical"
         print(f"device   {d['serial']} {d['state']} {d.get('model', '')} API {d.get('api', '?')} "
               f"{kind} {d.get('class', '?')} sw{d.get('smallestWidthDp', '?')}dp")
+    for item in result["existing"]:
+        detail = f" ({item['detail']})" if item["detail"] else ""
+        print(f"exists   {item['kind']}: {item['path']}{detail} -> {item['reuse']}")
+    if not result["existing"]:
+        print("exists   no earlier release work found")
     return 0
 
 

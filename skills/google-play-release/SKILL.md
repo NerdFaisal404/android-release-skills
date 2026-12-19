@@ -10,7 +10,15 @@ Run the applicable steps in order. Separate local preparation, creating or editi
 
 ## Scripts and state
 
-Use the scripts in `scripts/` for checks they cover and read their one-line results. Keep results in the release ledger with `release_state.py` (default `.release/state.json`). When resuming, run `release_state.py show` first and reuse only current, passing results. The ledger marks results from another build as stale. See [scripts and state](references/scripts-and-state.md) for options and check IDs.
+Use the scripts in `scripts/` for checks they cover and read their one-line results. Keep results in the release ledger with `release_state.py` (default `.release/state.json`). The ledger marks results from another build as stale. See [scripts and state](references/scripts-and-state.md) for options, stages, and check IDs.
+
+**Reuse before creating.** Start every session with `preflight.py` and `release_state.py next`:
+
+- Continue from the stage `next` reports. Do not redo a stage it marks done or skipped for the current build.
+- Reuse what `preflight.py` lists under `exists`, such as the ledger, a built bundle, fastlane or Gradle Play Publisher metadata, a store pack, or the billing SDK. Update those files in place instead of writing a parallel copy, and record the reuse in the ledger.
+- Let the scripts skip work that already passed. Use `--force` only when the build, signing, or delivery changed in a way the ledger cannot see.
+- Give every `failed`, `blocked`, or `not_applicable` result a `--note` with the reason. The ledger refuses one without a reason.
+- Write captures and reports only under `.release/` or the location the project already uses. Keep fixed file names so a rerun replaces files. Run `release_state.py clean` after a build change and delete with `--yes` only with the operator's agreement.
 
 ## 1. Run the app on Android
 

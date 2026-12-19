@@ -107,12 +107,56 @@ class ReleaseStateTest(Temp):
         state = self.tmp / "state.json"
         run = lambda *a: release_state.main(["--state", str(state), *a])
         run("init", "--package", "com.example", "--version-code", "7")
-        run("record", "--id", "qa:launch", "--status", "failed", "--locale", "ar")
+        with self.assertRaises(SystemExit):
+            run("record", "--id", "qa:launch", "--status", "failed", "--locale", "ar")
+        run("record", "--id", "qa:launch", "--status", "failed", "--locale", "ar", "--note", "crash on start")
         self.assertEqual(run("gate"), 1)
         run("record", "--id", "qa:launch", "--status", "passed", "--locale", "ar")
         self.assertEqual(run("gate", "--require", "qa:launch"), 0)
         with self.assertRaises(SystemExit):
             run("record", "--id", "qa:launch", "--status", "passed", "--version-code", "8")
+
+
+    def test_next_skips_finished_stages_and_billing_for_free_apps(self):
+        state = self.tmp / "state.json"
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--package", "com.example", "--version-code", "3")
+        data = release_state.load(state)
+        self.assertEqual(release_state.next_stage(data)[0], "device-qa")
+        for check in ("qa:launch", "qa:onboarding", "qa:home", "qa:locale", "qa:launcher-icon"):
+            run("record", "--id", check, "--status", "passed")
+        run("record", "--id", "billing:model", "--status", "not_applicable", "--note", "free build, no purchase paths")
+        run("record", "--id", "play:record", "--status", "passed")
+        data = release_state.load(state)
+        name, _, missing, _ = release_state.next_stage(data)
+        self.assertEqual(name, "bundle")
+        self.assertIn("aab:signer", missing)
+        states = {n: st for n, st, _, _ in release_state.stages(data)}
+        self.assertEqual(states["billing"], "skipped")
+        self.assertEqual(states["device-qa"], "done")
+
+    def test_clean_removes_only_stale_captures_inside_the_ledger_folder(self):
+        state = self.tmp / ".release/state.json"
+        old_shot = self.tmp / ".release/qa/old.png"
+        new_shot = self.tmp / ".release/qa/new.png"
+        outside = self.tmp / "outside.png"
+        for f in (old_shot, new_shot, outside):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"x")
+        run = lambda *a: release_state.main(["--state", str(state), *a])
+        run("init", "--version-code", "1")
+        run("record", "--id", "qa:launch", "--status", "passed", "--evidence", str(old_shot))
+        run("record", "--id", "qa:home", "--status", "passed", "--evidence", str(outside))
+        run("init", "--version-code", "2")
+        run("record", "--id", "qa:launch", "--status", "passed", "--evidence", str(new_shot))
+        run("clean")
+        self.assertTrue(old_shot.exists())
+        run("clean", "--yes")
+        self.assertFalse(old_shot.exists())
+        self.assertTrue(new_shot.exists())
+        self.assertTrue(outside.exists())
+        data = release_state.load(state)
+        self.assertEqual(len(data["checks"]), 1)
 
 
 class AabCheckTest(Temp):
@@ -184,6 +228,14 @@ esac
         self.assertEqual(data["package"], "com.example.app")
         self.assertEqual(data["build"]["versionCode"], 14)
         self.assertEqual(release_state.gate(data, ["aab:signer", "aab:16kb"]), [])
+
+        again = subprocess.run([sys.executable, str(PLAY / "aab_check.py"), str(aab), "--state", str(state)],
+                               capture_output=True, text=True, env=self.env)
+        self.assertEqual(again.returncode, 0)
+        self.assertIn("already passed", again.stdout)
+        forced = subprocess.run([sys.executable, str(PLAY / "aab_check.py"), str(aab), "--state", str(state), "--force"],
+                                capture_output=True, text=True, env=self.env)
+        self.assertIn("aab:signer", forced.stdout)
 
 
 class AssetsCheckTest(Temp):
@@ -271,6 +323,20 @@ esac
         self.assertEqual(sorted(c["locale"] for c in data["checks"]), ["", "ar", "tr-TR"])
         self.assertEqual(release_state.gate(data, ["qa:launch"]), [])
 
+    def test_second_run_skips_passed_locales(self):
+        state = self.tmp / "state.json"
+        release_state.main(["--state", str(state), "init", "--package", "com.example", "--version-code", "14"])
+        self.run_qa("--locales", "tr-TR", "--state", str(state))
+        out = self.run_qa("--locales", "tr-TR,ar", "--state", str(state))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("SKIP qa:launch tr-TR", out.stdout)
+        self.assertIn("PASS qa:launch ar", out.stdout)
+        shots = sorted(p.name for p in (self.tmp / "qa").glob("*.png"))
+        self.assertEqual(len(shots), 3)
+        forced = self.run_qa("--locales", "tr-TR", "--state", str(state), "--force")
+        self.assertIn("PASS qa:launch tr-TR", forced.stdout)
+        self.assertEqual(len(list((self.tmp / "qa").glob("*.png"))), 3)
+
     def test_dead_process_fails(self):
         out = self.run_qa(dead=True)
         self.assertEqual(out.returncode, 1)
@@ -278,6 +344,31 @@ esac
 
 
 class PreflightTest(Temp):
+    def test_finds_existing_release_work(self):
+        (self.tmp / "settings.gradle").write_text("")
+        app = self.tmp / "app"
+        (app / "build/outputs/bundle/release").mkdir(parents=True)
+        (app / "build/outputs/bundle/release/app-release.aab").write_bytes(b"aab")
+        (app / "build/intermediates/x").mkdir(parents=True)
+        (app / "build/intermediates/x/junk.aab").write_bytes(b"no")
+        (app / "build.gradle").write_text('plugins { id "com.android.application" }\n'
+                                          'dependencies { implementation "com.revenuecat.purchases:purchases:8.0.0" }')
+        (self.tmp / "fastlane/metadata/android/en-US").mkdir(parents=True)
+        (self.tmp / "fastlane/Fastfile").write_text("lane :beta do end")
+        (self.tmp / "node_modules/x/fastlane/metadata/android/de-DE").mkdir(parents=True)
+        release_state.main(["--state", str(self.tmp / ".release/state.json"), "init", "--version-code", "5"])
+        out = subprocess.run([sys.executable, str(PLAY / "preflight.py"), str(self.tmp), "--json", "--no-devices"],
+                             capture_output=True, text=True)
+        items = json.loads(out.stdout)["existing"]
+        kinds = {(i["kind"], Path(i["path"]).name) for i in items}
+        self.assertIn(("ledger", "state.json"), kinds)
+        self.assertIn(("artifact", "app-release.aab"), kinds)
+        self.assertIn(("play-metadata", "en-US"), kinds)
+        self.assertIn(("fastlane", "Fastfile"), kinds)
+        self.assertIn(("billing-sdk", self.tmp.name), kinds)
+        self.assertNotIn(("artifact", "junk.aab"), kinds)
+        self.assertNotIn(("play-metadata", "de-DE"), kinds)
+
     def test_reads_gradle_kts_identity_and_flavors(self):
         app = self.tmp / "app"
         app.mkdir()

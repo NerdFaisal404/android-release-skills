@@ -1,39 +1,58 @@
 ---
 name: google-play-release
-description: Prepare and verify signed Android App Bundles and manage authorized Google Play Console drafts, reviews, and rollouts. Use for first releases and updates on Google Play.
+description: Run Android release QA on a phone emulator and tablet, verify billing when present, and prepare or submit an authorized Google Play release. Use for first launches, updates, and release readiness reviews.
 license: MIT
 ---
 
 # Google Play Release
 
-Match the release to the user's requested stage. Local preparation, saving a Console draft, sending changes for review, publishing, and changing a rollout are distinct actions. Use the approved account, app, build, track, and markets. Ask for the smallest missing decision or account action when it changes the release outcome. Keep working on independent tasks while a blocker is pending.
+Run the applicable steps in order. Separate local preparation, creating or editing store records, distributing to testers, sending for review, and publishing. Use the user's authorized scope for each external action. When resuming, reuse recorded checks only if they still apply to the same build, configuration, and device coverage. If blocked, report the failed or unrun check and continue work that does not depend on it.
 
-## Identify the app and build
+## 1. Run the app on Android
 
-1. Read repository guidance, build configuration, and existing release tooling. Confirm the effective application ID, intended build variant, version name and code, enabled features, and supported devices. Match them to the exact app and developer account in Play Console before editing anything.
-2. For updates, preserve the app record, application ID, app signing identity, and installed user data. Check the bundle history across production and testing tracks before choosing a version code. Promote the existing uploaded bundle when its build is the approved artifact. For a different build, use an unused code that supersedes the intended installed versions.
-3. For new apps, verify whether a record or package registration already exists before creating one. Keep publication choices grounded in the owner’s direction, including app or game, free or paid download, and distribution markets. Let the owner resolve legal declarations or account verification that require their input.
+Read the repo's release tooling. Identify the effective application ID, release variant, version, intended features, supported devices, and expected UI languages. Build or install a release representative Android APK, or use the supplied release candidate. Start on a **phone emulator**, then run the same core flows on an **Android tablet**. Prefer a physical tablet when available. Record a tablet emulator as such.
 
-## Build and verify
+Follow [Android device QA](references/android-device-qa.md) for fresh install onboarding, home design and the primary flow, language switching and fallback, launcher icon, and tablet layout. For an update, also exercise an in-place upgrade and state retention with compatible signing. Record real device results and bug evidence. Fix in-scope blockers and rerun their affected checks.
 
-1. Use the repository's release workflow and authorized upload signing configuration. For a first release, confirm who controls the upload key and where it will be retained. Distinguish the upload certificate from the Play app signing certificate. Keep keys, passwords, and private configuration outside the repository, logs, and deliverables. Use the official Play recovery process if the registered upload key is unavailable.
-2. Build the signed AAB for the intended variant. Validate its integrity and signer, and inspect the manifest in the bundle for application ID, version, SDK levels, permissions, and release configuration. Use the [build checks in the companion reference](references/build-and-console.md#build-checks) for command examples and current Android requirements.
-3. Smoke-test a release build or APKs generated from the bundle. Cover launch, intended core flows, offline or network behavior as applicable, privacy access, and layout on supported phones and tablets. Exercise compact windows, rotation, and scrolling where relevant. For updates, test in-place upgrade and saved-state retention on a compatible signing path. For apps with native libraries, verify both bundle packaging and native library alignment, then test in a 16 KB environment when available.
+If an unconfigured paywall blocks navigation in a new app, use the project's local QA fixture or demo to exercise the same UI flows. Record that setup and repeat the affected flows on the Play-delivered candidate after billing is configured.
 
-## Prepare App content and the listing
+**Before store work:** All applicable device checks must pass before Play registration, provider configuration, or production of store screenshots. A missing device, untested locale, or unresolved release blocker remains open. Diagnostic screenshots are part of QA.
 
-- Align the screenshots, feature claims, and disclosures with the exact release variant. Use locale-specific copy and confirm the order of each screenshot group after saving and reopening the listing. Preserve existing localized assets outside the requested scope. The `localized-store-assets` skill can help if a new asset pack is needed.
-- Check the public privacy-policy URL with an anonymous session and open the policy inside the installed app. Fill declarations from evidence about the build and variants in Play's disclosure scope. Use the [App content reference](references/build-and-console.md#app-content) for the privacy policy, Data safety, ads, Advertising ID, IARC, target audience, and other declarations.
-- For a paid build, verify product availability, localized price, checkout, and restore. Use the companion `revenuecat-android` skill when installed for a RevenueCat app. For any restricted experience, follow [reviewer access](references/reviewer-access.md) and test the no-charge route on the exact Play-delivered build before submitting.
+## 2. Determine whether the release uses in-app purchases
 
-## Save a release draft
+Inspect the installed variant's reachable purchase and restore paths, release flags, billing dependencies, and existing products or customer obligations. Record the result before opening Play Console.
 
-1. Go to the intended track and create or edit its draft. A bundle in Latest releases and bundles or the app bundle explorer can exist without being attached to the intended draft. Open the draft and confirm the actual track, version code, and release notes after saving.
-2. Compare selected markets with the user's authorization. Open the track’s Countries / regions selection. Verify the named countries independently of any separate Rest of World option. Check whether testing tracks inherit production targeting and whether any change would affect an existing live release.
-3. Compare the preview with the last release for device, Android version, and form-factor coverage. Resolve blocking errors. Reopen Publishing overview and check all queued tracks, the bundle version, territories, listing and App content. When replacing an older release, use the [replacement procedure](references/build-and-console.md#replace-a-release) before sending the batch. For draft-only work, verify the saved state after reopening it.
+- **No in-app purchases:** Verify the app's free paths and that checkout and paid promotions are absent or disabled. Skip new product and RevenueCat setup. Preserve and verify access and restore for existing buyers when applicable.
+- **Purchases enabled:** Identify one-time unlocks, consumables, or subscriptions. Record the billing provider and expected products, prices or terms, regions, and access. Open the paywall or purchase card during local QA and check its layout, copy, and unavailable state. Complete live catalog and checkout checks in step 3.
 
-## Submit or publish when authorized
+An SDK dependency alone does not establish that the release sells anything. Confirm a mismatch between the intended model and observed behavior before proceeding.
 
-- Read the next button's effect and confirm it matches the authorized action. With managed publishing off, approval can publish changes automatically. Managed publishing may be unavailable for an app's first publication. If review-only authorization would automatically publish the app, obtain authorization for that outcome before sending it.
-- A first production release has no staged rollout percentage. A first rollout can reach all eligible users in the approved markets. Increasing, halting, or resuming an existing rollout also changes distribution. Follow the current Console workflow in the [release reference](references/build-and-console.md#console-state-and-publication).
-- Confirm the submission prompt and verify its record in Submission activity. Report the version, track, markets, submission ID, automated check progress and current review state. Verify public availability separately after publishing. Keep the signed artifact path and any remaining blocker in the handoff.
+## 3. Verify Play registration, then verify billing if needed
+
+1. In the authorized Play developer account, look up the exact release package. Reuse its existing app record. If it is missing, create a record when authorized, using the intended package, default language, app or game classification, download pricing, and support contact. Follow the [Play registration instructions](references/build-and-console.md#play-registration-and-testing) for first upload and eligibility. Resolve ownership or package conflicts before making changes.
+2. Build and validate the signed AAB before uploading it. Check its manifest, signer, version, and applicable Android requirements using the [build checks](references/build-and-console.md#build-checks). For updates, check version codes across tracks and preserve app signing and existing data. Reuse an already uploaded AAB when it is the verified candidate.
+3. If the app sells in-app purchases, confirm the Play billing setup. If Play needs a billing enabled signed build to unlock product setup, distribute one on an authorized test track. Reuse or connect the billing provider. For RevenueCat, use `revenuecat-android` when installed. Match the Android app and public SDK key, validate Play credentials and notifications, and reconcile products, active buy options or base plans, offerings, packages, and entitlements. For direct Play Billing or another existing provider, verify its equivalent configuration using its official guidance.
+4. For purchases, install the final signed candidate from the authorized Play test track and verify its version code. With a signed-in license tester, check that the purchase card loads the expected product, localized price, and terms. Exercise no-charge checkout, entitlement or fulfillment, cancel or decline, and restore or lifecycle behavior applicable to the product. Verify the Play-delivered build again after changes that can affect these results. See [billing setup and testing](references/build-and-console.md#play-registration-and-testing).
+
+**Before store capture:** Record that applicable billing checks passed on the candidate, or why they do not apply. A test on an older build, a mocked catalog, or a saved Console draft does not establish a passing result. For local-only work, continue local preparation and report the pending Play and billing checks.
+
+## 4. Prepare the listing and localized assets
+
+Use `localized-store-assets` when installed. Capture real screens from the verified release experience on the checked phone and tablet layouts. Prepare the requested store icon, feature graphic, screenshots, listing copy, and alt text. Check the mapping between UI languages and store locales. If a listing translation uses screenshots with the app's default UI language, document the fallback and keep listing claims accurate. Verify dimensions, image order, and text limits. Reopen any authorized listing draft to confirm the saved result.
+
+## 5. Verify the candidate and stage the release
+
+1. Check the public privacy-policy URL signed out and open the policy in the installed app. Complete the applicable declarations from the actual build and SDK behavior. For restricted features, test [reviewer access](references/reviewer-access.md) on the exact Play-delivered candidate and save the instructions in the private Console fields. See [App content](references/build-and-console.md#app-content).
+2. Use an authorized test track to check Play delivery if it has not been checked already. Review the pre-launch report when available and resolve blocking findings. Check the app's production access and required testing on the account dashboard. Follow the [testing reference](references/build-and-console.md#play-registration-and-testing).
+3. Attach or promote the verified AAB to the intended track. Reopen the saved draft and verify its version code, release notes, device coverage, named markets and any Rest of World selection. Check whether testing tracks inherit production targeting.
+4. Resolve preview errors and inspect every pending item in Publishing overview, including unrelated tracks and changes that could go live in the same batch. Use the [replacement procedure](references/build-and-console.md#replace-a-release) if replacing an older draft or submission.
+
+## 6. Submit, publish, and verify status
+
+Read the next action's effect in Play Console and match it to the authorized outcome. With managed publishing off, approval can publish automatically. Check whether managed publishing is available for the current app state. A first production launch can reach all eligible users in the approved markets once published. Staged rollout percentages apply to updates. See [Console state and publication](references/build-and-console.md#console-state-and-publication).
+
+After the authorized action, check Submission activity and report whether checks are pending, the release is in review, changes are ready to publish, or rollout has started. After publication, verify availability and the delivered version in the approved market or rollout cohort. Check Android vitals when data is available and use only authorized rollout controls.
+
+## Handoff
+
+Report the package, variant, build and artifacts, phone and tablet coverage, UI and listing locales, and billing and reviewer evidence where applicable. Give each outstanding check a status and the smallest action needed to resume. Include the actual Play state, track, markets, and submission ID when available.

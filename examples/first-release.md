@@ -1,31 +1,49 @@
-# First-release prompt
+# First Google Play release
 
-Copy the block into a session in your app repository. Replace bracketed items with your release decisions or ask the agent to recommend options when you are unsure.
+Copy this prompt into Codex or Claude Code from your app repository. Replace the bracketed fields with your release details.
 
 ```text
-Prepare this Android app for its first Google Play release. Use the google-play-release, localized-store-assets, and revenuecat-android skills as applicable. Inspect the repository and work through the phases you can complete with the available tools and authorized access.
+Prepare this app for its first Google Play release using google-play-release.
 
 Release brief
-- App record and package ID: [use the repository or specify the exact ID]
-- Release features: [free-only / one-time unlock / subscriptions / mix]
-- Monetization: [local integration only / configure Play and RevenueCat test products / existing products and entitlements]
-- Test environment: [reuse the specified signed-in emulator or device and license tester / ask if access is missing]
-- Reviewer access, if needed: [existing demo account / provider-supported test access / propose a reusable demo]
-- Listing languages: [for example, English (U.S.), Turkish, and Modern Standard Arabic]
-- Target audience: [intended age groups]
-- Track and markets: [for example, Internal testing and Production in the United States and Canada]
-- Authorized Play actions: [local preparation / save a draft / distribute to the named testers / submit for review / start the specified rollout]
+- Package and variant: [read from the repo, or specify]
+- Phone emulator and Android tablet: [available devices or AVD profiles]
+- Intended app UI languages: [English, Turkish]
+- Store listing locales: [en-US, tr-TR, ar]
+- Expected purchase model: [infer from this build / no IAP / one-time unlock / subscriptions]
+- Developer account, track, and markets: [account name, Internal testing, intended production markets]
+- Authorized actions: [local QA only / create the Play app if missing and save drafts / distribute to named internal testers and configure specified test products / submit specified release]
 
-Verify the real release configuration, including the app ID, minimum Android version, supported devices, build number, signing, and the features actually available to users. Check phones and supported tablet layouts before capture. Use representative data and one simulator or emulator at a time. Prepare a signed Android App Bundle and a localized store asset ZIP. Use actual localized UI where available, preserve Arabic right-to-left layout when supported, and disclose any English UI shown in localized assets. Match the listings and screenshots to the free or paid build.
+Install the release variant and run it on the phone emulator first, then the tablet. Verify onboarding, home and the primary flow, actual language coverage, and the launcher icon. Record the build, device, locale, and outcome. If a required check fails, fix it if it is in scope and rerun the affected checks before preparing store screenshots.
 
-Prepare the privacy policy from the app's actual data flows and use the approved public URL. For RevenueCat, map Play products and their purchase options or base plans to packages, offerings, and entitlements. Verify the credentials and product availability for the tester's Play country. Confirm track opt-in and license tester enrollment. Install the exact signed candidate from the authorized test track. Test checkout with a no-charge license test payment method and verify restore. Reuse the existing signed-in test device when specified. Record the build used for each result. Keep credentials and signing material out of artifacts and reports.
+Identify whether this build offers in-app purchases. After device QA passes, check Play Console for the exact package and create the app only if it is missing and creation is authorized. If the app sells purchases, use its current billing provider, verify the catalog, and test no-charge checkout and access on the exact signed build from Play before capture. For RevenueCat, use revenuecat-android and reuse approved credentials and tester accounts. Skip new billing setup for a free build without purchases.
 
-When review needs restricted features, verify a reusable no-charge reviewer path on the same candidate before submission. Confirm that the provided route opens the restricted features and returns to regular use. Put the instructions and any access details in the private Play Console review fields.
-
-Once authorized, use the existing signed-in browser session or configured publishing tools to save the matching Play changes. Check current requirements, required declarations, screenshot order, and automated validation. Before submission, read every pending item in Publishing overview, including other tracks, and verify which changes will be included. Confirm the markets, rollout scope, and publishing mode against the authorized outcome. After submission, verify the resulting status and any automated checks still running. Report whether Google review or rollout is still pending.
-
-Report the artifact paths, locale and device coverage, test results, and current store status. Ask me only for required decisions or actions that need my account access or authorization.
+Then use localized-store-assets to prepare the requested listing assets. Report any difference between the displayed UI language and listing language. Complete the authorized App content, reviewer access, and release steps. Report the verified device and billing results, artifact paths, actual Play status, and any action still needed.
 ```
+
+## Example handoffs
+
+These two scenarios show how to report the decision at a checkpoint. The app, version numbers, and outcomes are illustrative.
+
+### Free app with a tablet blocker
+
+> **Pocket Notes 1.0.0 (12) · local release APK**
+>
+> Phone emulator, API 35, English and Turkish. Fresh onboarding, home, creating a note, language switch, and launcher icon passed.
+>
+> 10-inch Android tablet, API 35, Turkish. The onboarding Continue button is unreachable in landscape. Reproduced after a fresh install at 1.3× font size.
+>
+> **Next:** Fix the tablet layout and rerun onboarding on both devices. The Play record check and store screenshots are pending. The brief says free-only. Purchase discovery is next once device QA passes.
+
+### RevenueCat unlock with checkout evidence from an earlier build
+
+> **Pocket Notes 1.0.1 (14) · Play Internal testing**
+>
+> Phone emulator and Android tablet passed fresh onboarding, home, English and Turkish UI, and the launcher icon on build 14. The package matches the existing Play and RevenueCat app records. The one-time unlock shows the expected local price.
+>
+> Restore passed on build 14. The only successful purchase used build 13.
+>
+> **Next:** Use an eligible license tester with no prior ownership to run a no-charge checkout on build 14 and verify the paid feature opens. Store screenshot production is pending. The requested Arabic listing will use English UI captures unless Arabic ships in the app.
 
 ## Continue from a verified draft
 

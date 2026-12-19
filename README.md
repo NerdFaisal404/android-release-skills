@@ -1,26 +1,36 @@
 # Android Release Skills
 
-Three [Agent Skills](https://agentskills.io/specification) for preparing a new Android app for Google Play with Codex or Claude Code. Use them together for a first launch or install only the skills you need.
+Release Android apps on Google Play with Codex or Claude Code. Start with a real phone emulator and tablet run, then use the results to prepare the listing and release. These three [Agent Skills](https://agentskills.io/specification) work together for launches and updates.
+
+## Release workflow
+
+```mermaid
+flowchart TD
+    Phone["Run Android phone emulator QA"] --> Tablet["Repeat QA on an Android tablet"]
+    Tablet --> QA{"Onboarding, home, languages, and icon pass?"}
+    QA -->|No| Fix["Record issues, fix, and rerun affected checks"]
+    Fix --> QA
+    QA -->|Yes| IAP["Check the release for in-app purchases"]
+    IAP --> Play["Find or create the Play Console app record"]
+    Play --> Sales{"Does this build sell in-app purchases?"}
+    Sales -->|Yes| Billing["Configure Play Billing and RevenueCat if used"]
+    Billing --> Test["Verify price, test checkout, and access on the Play build"]
+    Test -->|Pass| Assets["Capture and localize store assets"]
+    Test -->|Blocked| Diagnose["Diagnose the failure and rerun purchase checks"]
+    Diagnose --> Test
+    Sales -->|No| Assets
+    Assets --> Draft["Complete App content, testing, and the release draft"]
+    Draft --> Release["Submit or publish as authorized"]
+    Release --> Status["Verify Play status and delivered build"]
+```
+
+Device QA checks the installed app. It covers fresh onboarding, the home screen and primary flow, actual UI languages and fallback, tablet layout, and the launcher icon. A screenshot can document a bug during QA. Store screenshot production begins once device QA and any applicable purchase verification pass.
 
 | Skill | What it covers |
 | --- | --- |
-| [`google-play-release`](skills/google-play-release/SKILL.md) | Verify the signed Android App Bundle, prepare Play declarations and reviewer access, and stage or replace a production release. Submit it and verify its status when authorized. |
-| [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Check the phone and tablet layouts, capture real app screens, localize listing copy and artwork, and verify the export. Includes optional App Store asset preparation. |
-| [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connect Google Play to RevenueCat, map subscriptions or one-time purchases to entitlements, and verify checkout and restore on a Play-installed test build. |
-
-## Example from a Google Play release
-
-These listing assets were prepared for the first Android release of **Purrwheel Express**. The phone and tablet captures show the app’s English UI. Localized store headlines appear in English (U.S.), Turkish, and Modern Standard Arabic.
-
-| Phone | Tablets |
-| :---: | :---: |
-| <a href="examples/screenshots/purrwheel-phone-en-us.png"><img src="examples/screenshots/purrwheel-phone-en-us.png" width="192" alt="Purrwheel Express phone screenshot showing the first cat puzzle and its rotating seats"></a><br>English (U.S.) · Phone | <a href="examples/screenshots/purrwheel-tablet-7in-tr.png"><img src="examples/screenshots/purrwheel-tablet-7in-tr.png" width="300" alt="Turkish Google Play artwork showing a completed cat puzzle on a 7-inch tablet"></a><br>Turkish · 7-inch tablet<br><a href="examples/screenshots/purrwheel-tablet-10in-ar.png"><img src="examples/screenshots/purrwheel-tablet-10in-ar.png" width="300" alt="Arabic Google Play artwork showing the daily cat puzzle on a 10-inch tablet"></a><br>Arabic · 10-inch tablet |
-
-The release added a one-time ticket for the paid stations. A no-charge purchase succeeded on an earlier internal build. Signed build 1.0.1 (4) was installed from the internal track on the existing signed-in emulator and restored that test purchase. [Google Play Billing testing](https://developer.android.com/google/play/billing/test)
-
-The submission included private instructions for a demo with separate progress and access to the paid stations. On the Play-installed candidate, an invalid credential was rejected, a valid credential opened a paid Mirror Lake puzzle, and ending the demo returned the app to regular play. The release used no promo codes. [Google Play reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846)
-
-The older closed-test draft was discarded before build 4 was submitted to Production. The recorded status at handoff was **In review**, with automated checks still running. A full rollout was selected for 177 named markets plus Rest of World. Managed publishing was off, so approval would trigger publishing automatically. [Pre-review checks](https://support.google.com/googleplay/android-developer/answer/14807773) · [Review and publishing](https://support.google.com/googleplay/android-developer/answer/9859654)
+| [`google-play-release`](skills/google-play-release/SKILL.md) | Runs the release in order, from device QA and billing decisions through Play registration, signed bundle checks, reviewer access, testing, and rollout. |
+| [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
+| [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Captures verified Android screens, localizes listing copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
 
 ## Install
 
@@ -46,13 +56,23 @@ For manual installation, clone this repository and copy each complete folder fro
 
 ## Run a first release
 
-Start a session in the app repository. In Codex, invoke `$google-play-release`. In Claude Code, invoke `/google-play-release`. Start with the [first-release prompt](examples/first-release.md) to coordinate all three skills.
+Start a session in the app repository. Invoke `$google-play-release` in Codex or `/google-play-release` in Claude Code. Use the [first-release prompt](examples/first-release.md) or start with this request.
 
-The release skill can prepare local artifacts, save a Play Console draft, or submit an authorized release. Specify the track, markets, and highest action you authorize. If the current app is already published, give the agent enough context to identify its existing store record and signing identity.
+> Check this app for its first Google Play release. Run it on an Android phone emulator and a tablet first. Verify onboarding, home, the primary flow, supported UI languages, and the launcher icon. Identify whether this build has in-app purchases. Work locally and tell me what still needs Play Console access.
 
-The RevenueCat skill supports both an app shipping monetization and an initial free build with purchases disabled. Provide product and entitlement IDs when they already exist. Use your authorized credential storage and signed-in tools for store account work.
+For a Console run, give the agent the target developer account, track, markets, and the actions you authorize. For an update, include the existing package and signing context. The handoff shows the build, device and locale coverage, billing results, artifact paths, any blockers, and the observed Play status.
 
-The handoff includes the bundle and asset paths, supported devices, localization gaps, tested features, and the observed Play Console status. For a first production release, the handoff also identifies whether approval can trigger publishing automatically.
+## Example from a Google Play release
+
+These listing assets were prepared for **Purrwheel Express**. The phone and tablet captures show the app’s English UI. The store headlines appear in English (U.S.), Turkish, and Modern Standard Arabic.
+
+| Phone | Tablets |
+| :---: | :---: |
+| <a href="examples/screenshots/purrwheel-phone-en-us.png"><img src="examples/screenshots/purrwheel-phone-en-us.png" width="192" alt="Purrwheel Express phone screenshot showing the first cat puzzle and its rotating seats"></a><br>English (U.S.) · Phone | <a href="examples/screenshots/purrwheel-tablet-7in-tr.png"><img src="examples/screenshots/purrwheel-tablet-7in-tr.png" width="300" alt="Turkish Google Play artwork showing a completed cat puzzle on a 7-inch tablet"></a><br>Turkish · 7-inch tablet<br><a href="examples/screenshots/purrwheel-tablet-10in-ar.png"><img src="examples/screenshots/purrwheel-tablet-10in-ar.png" width="300" alt="Arabic Google Play artwork showing the daily cat puzzle on a 10-inch tablet"></a><br>Arabic · 10-inch tablet |
+
+The recorded handoff distinguished checkout on an earlier internal build from restore on the Play-installed candidate, 1.0.1 (4). The candidate also passed the no-charge reviewer demo check. An invalid credential was rejected, a valid one opened a paid Mirror Lake puzzle, and ending the demo returned to regular play. [Play Billing testing](https://developer.android.com/google/play/billing/test) · [Google Play reviewer access](https://support.google.com/googleplay/android-developer/answer/15748846)
+
+Build 4 reached **In review** after the older closed-test draft was discarded, with automated checks still running and managed publishing off. See the [first-release examples](examples/first-release.md#example-handoffs) for how the current skill reports a blocked device check and an incomplete purchase check. [Review and publishing](https://support.google.com/googleplay/android-developer/answer/9859654)
 
 ## License
 

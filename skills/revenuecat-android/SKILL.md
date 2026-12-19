@@ -6,6 +6,8 @@ license: MIT
 
 # Configure RevenueCat for Android
 
+For a full release, `google-play-release` runs phone and tablet QA and identifies the purchase model before provider setup. Begin live RevenueCat setup after the exact package is confirmed in the authorized Play account. For a standalone billing audit, start with the release variant below.
+
 ## Start with the release variant
 
 1. Read project guidance, the selected Gradle variant, merged manifest, billing code, and existing release workflow. Verify the built `applicationId` against the exact Play app and RevenueCat Android app. Use the existing Play app, upload key, and customer mappings for an update.
@@ -19,7 +21,7 @@ license: MIT
 - Use [Catalog and SDK](references/catalog-and-sdk.md) when mapping products, choosing an Android public SDK key, implementing checkout, or reconciling customer identity and restoration.
 - Use [Purchase verification](references/testing.md) to verify the Play-installed build, run no-charge checkout and restore, and diagnose missing products or failed checkout.
 
-Verify reviewer access separately from sandbox purchase testing. For content behind a paywall, see the [Google Play release skill's App content guidance](../google-play-release/references/build-and-console.md#app-content) and [Google's reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846).
+Verify reviewer access separately from sandbox purchase testing. For content behind a paywall, follow the reviewer access reference in `google-play-release` when installed and [Google's reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846).
 
 Verify the effective variant and live provider state when access is available. Keep the Android client limited to the app-specific public SDK key. Protect Google service account JSON, RevenueCat secret and developer keys, signing keys, and test-account credentials in their authorized storage or integration endpoints.
 

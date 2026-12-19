@@ -6,7 +6,7 @@ license: MIT
 
 # Localized store assets
 
-Prepare assets for the app, build, stores, languages, and device groups the user requested. For current rules, choose the relevant official references before export. Use the format tables and ZIP layout in [store-formats.md](references/store-formats.md).
+Prepare assets for the app, build, stores, languages, and device groups the user requested. First reuse what exists. If the project already keeps listing text in `fastlane/metadata/android/` or Gradle Play Publisher `play/listings/`, update those files. If it has a store pack, run `scripts/assets_check.py` on it and fix only what fails or is missing. With `google-play-release` installed, skip this work when `release_state.py next` already shows the `store-assets` stage done for the current build. For current rules, choose the relevant official references before export. Use the format tables and ZIP layout in [store-formats.md](references/store-formats.md).
 
 For a full Android release, follow `google-play-release` for sequencing. Start production screenshots after phone and tablet QA and any required Play billing verification pass for the candidate. Use diagnostic screenshots to report QA findings. For standalone capture, verify the screens and layouts being advertised on the intended devices before exporting. Listing copy and asset formatting work can use supplied, verified captures.
 
@@ -21,7 +21,7 @@ For a full Android release, follow `google-play-release` for sequencing. Start p
 
 - Translate listing fields, benefit headlines, and Play alt text for the requested languages. Use actual localized UI where the app supports it. For missing UI translations, leave the real capture in its supported language and record the fallback in the listing handoff. In Arabic, check shaping, alignment, bidirectional punctuation, and mixed-script names or numbers. Verify RTL layout on a device with that language when the app supports it.
 - Save final text in separate UTF-8 files. Measure exactly what will be pasted, including whitespace. Use the optional local [listing copy checker](scripts/check_listing_copy.py) for character and byte limits. Confirm any borderline field against the current console rules.
-- Verify images through decoded format, dimensions, opacity or alpha as required, color profile, byte size, group count, ordering, and a visual review at thumbnail scale. Match alt text to the final image numbers. Write a `START-HERE.md` with the build/locale/device mapping, any capture fallbacks, upload order, and outstanding requirements. Test ZIP integrity and compare its inventory with the intended deliverables before handing it off.
+- Run `python3 scripts/assets_check.py <pack>` for decoded format, dimensions, alpha, bit depth, byte size, group counts, numbering, image-only folders, alt text, and listing copy limits for every locale. Fix each `FAIL` and review each `WARN`. Then check color profile and review the images at thumbnail scale yourself. Match alt text to the final image numbers. Write a `START-HERE.md` with the build/locale/device mapping, any capture fallbacks, upload order, and outstanding requirements. Test ZIP integrity and compare its inventory with the intended deliverables before handing it off.
 
 ## Save in Play Console only when authorized
 

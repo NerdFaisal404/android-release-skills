@@ -25,4 +25,6 @@ Verify reviewer access separately from sandbox purchase testing. For content beh
 
 Verify the effective variant and live provider state when access is available. Keep the Android client limited to the app-specific public SDK key. Protect Google service account JSON, RevenueCat secret and developer keys, signing keys, and test-account credentials in their authorized storage or integration endpoints.
 
+When `google-play-release` is installed, run `release_state.py next` first and skip checks that already passed for the current build. For a free build, record `billing:model` as `not_applicable` with the reason, and the billing stage is skipped. Record each billing result with its `release_state.py` under `billing:*` IDs so a resumed session can reuse it for the same build.
+
 Finish with the verified package and variant, catalog mapping and availability, credential and notification checks, test outcomes, and actual release state. For incomplete setup, give the failed check and the smallest remaining owner action. Keep credential values out of the handoff.

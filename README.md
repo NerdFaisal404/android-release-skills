@@ -32,6 +32,20 @@ Device QA checks the installed app. It covers fresh onboarding, the home screen 
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Captures verified Android screens, localizes listing copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
 
+## Scripts and release state
+
+Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP` output, so the agent reads results instead of rebuilding commands each run. They use Python 3 and the standard library, plus `adb`, `bundletool`, and a JDK where a check needs them. A missing tool is reported as `SKIP`, never as a pass.
+
+| Script | Checks |
+| --- | --- |
+| [`preflight.py`](skills/google-play-release/scripts/preflight.py) | Project type, application ID, versions, flavors, signing files, missing tools, and connected phones and tablets |
+| [`aab_check.py`](skills/google-play-release/scripts/aab_check.py) | Bundle validity, manifest identity, target SDK, upload certificate, `jarsigner`, and 16 KB native alignment |
+| [`qa_run.sh`](skills/google-play-release/scripts/qa_run.sh) | Install, launch, screenshots, and crash check on one device, per app locale |
+| [`release_state.py`](skills/google-play-release/scripts/release_state.py) | A `.release/state.json` ledger tied to the build hash, with stale detection and a `gate` command for checkpoints |
+| [`assets_check.py`](skills/localized-store-assets/scripts/assets_check.py) | Store pack images, numbering, alt text, and listing copy limits for every locale |
+
+Each session starts with `preflight.py`, which lists release work already in the project (ledger, built bundles, fastlane or Gradle Play Publisher metadata, store packs, billing SDKs), and `release_state.py next`, which skips finished stages and names the first open one. The scripts skip checks that already passed on the same build. Every skipped or blocked check needs a recorded reason. `release_state.py clean` removes results and captures from earlier builds. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
+
 ## Install
 
 Run these commands from your app repository with a version of GitHub CLI that includes `gh skill install`.

@@ -1,6 +1,6 @@
 # Android Release Skills
 
-Release Android apps on Google Play with Codex or Claude Code. Start with a real phone emulator and tablet run, then use the results to prepare the listing and release. These three [Agent Skills](https://agentskills.io/specification) work together for launches and updates.
+Release Android apps on Google Play with Codex or Claude Code. Start with a real phone emulator and tablet run, then use the results to prepare the listing and release. These [Agent Skills](https://agentskills.io/specification) cover launches and updates, with Rankwell-assisted listing copy for Google Play and the Apple App Store.
 
 ## Release workflow
 
@@ -15,10 +15,11 @@ flowchart TD
     Play --> Sales{"Does this build sell in-app purchases?"}
     Sales -->|Yes| Billing["Configure Play Billing and RevenueCat if used"]
     Billing --> Test["Verify price, test checkout, and access on the Play build"]
-    Test -->|Pass| Assets["Capture and localize store assets"]
+    Test -->|Pass| Copy["Research and check listing copy with Rankwell"]
     Test -->|Blocked| Diagnose["Diagnose the failure and rerun purchase checks"]
     Diagnose --> Test
-    Sales -->|No| Assets
+    Sales -->|No| Copy
+    Copy --> Assets["Capture and localize store assets"]
     Assets --> Draft["Complete App content, testing, and the release draft"]
     Draft --> Release["Submit or publish as authorized"]
     Release --> Status["Verify Play status and delivered build"]
@@ -30,6 +31,7 @@ Device QA checks the installed app. It covers fresh onboarding, the home screen 
 | --- | --- |
 | [`google-play-release`](skills/google-play-release/SKILL.md) | Runs the release in order, from device QA and billing decisions through Play registration, signed bundle checks, reviewer access, testing, and rollout. |
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
+| [`rankwell-store-listing`](skills/rankwell-store-listing/SKILL.md) | Researches and checks titles, descriptions, App Store keywords, and Play tag recommendations by locale. |
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Captures verified Android screens, localizes listing copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
 
 ## Scripts and release state
@@ -53,7 +55,7 @@ Run these commands from your app repository with a version of GitHub CLI that in
 **Codex**
 
 ```sh
-for skill in google-play-release localized-store-assets revenuecat-android; do
+for skill in google-play-release rankwell-store-listing localized-store-assets revenuecat-android; do
   gh skill install NerdFaisal404/android-release-skills "$skill" --agent codex --scope project || break
 done
 ```
@@ -61,12 +63,32 @@ done
 **Claude Code**
 
 ```sh
-for skill in google-play-release localized-store-assets revenuecat-android; do
+for skill in google-play-release rankwell-store-listing localized-store-assets revenuecat-android; do
   gh skill install NerdFaisal404/android-release-skills "$skill" --agent claude-code --scope project || break
 done
 ```
 
 For manual installation, clone this repository and copy each complete folder from `skills/` into your app’s `.agents/skills/` for Codex or `.claude/skills/` for Claude Code. Keep the supporting files beside each `SKILL.md`. For installation across projects, use `--scope user` with GitHub CLI. [GitHub CLI install reference](https://cli.github.com/manual/gh_skill_install) · [Codex skills](https://developers.openai.com/codex/skills) · [Claude Code skills](https://code.claude.com/docs/en/skills)
+
+## Prepare a store listing with Rankwell
+
+Set up Rankwell once for the agent you use. In Codex, use the upstream CLI installation with [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv tool install 'git+https://github.com/AkashShahriar55/rankwell@v0.2.3'
+codex mcp add rankwell -- rankwell mcp
+codex mcp list
+```
+
+In Claude Code, install the Rankwell plugin. Start a new session after setup. Public iOS keyword research works without store credentials. Register the app in Rankwell to use its listing checks, and configure the corresponding store account to read private listings or apply changes. If Rankwell is unavailable, the skill can still draft and check copy from verified app facts and supplied listing data. [Rankwell setup](https://github.com/AkashShahriar55/rankwell#quick-start)
+
+Invoke `$rankwell-store-listing` in Codex or `/rankwell-store-listing` in Claude Code from the app repository. Listing-only work can start from an existing build and its verified features.
+
+1. Identify the build, store, listing, countries, and languages.
+2. Research and draft the requested copy. Use Rankwell's keyword data and copy checks for the App Store. Use Rankwell's copy checks and Play Console's tag choices for Google Play. Verify each field's limits and review the proposed changes.
+3. Hand the approved copy to `localized-store-assets` when screenshots or upload packs are needed. Apply store changes only within the authorized scope, then reopen the listing to verify what was saved.
+
+> Prepare a draft Google Play listing for this release in English (U.S.). Use Rankwell for the title and descriptions, suggest relevant Play Console tags, and mark anything you cannot verify. Give me the exact text and field counts for review.
 
 ## Run a first release
 

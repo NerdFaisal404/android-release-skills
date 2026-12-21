@@ -50,6 +50,8 @@ An SDK dependency alone does not establish that the release sells anything. Conf
 
 ## 4. Prepare the listing and localized assets
 
+Reuse checked listing copy for the current build when it covers the requested locales. When copy needs work, use `rankwell-store-listing` if installed to research and validate the title and descriptions and identify applicable Play Console tags. Pass the selected copy to the asset workflow for the same build and locales. Record `listing:copy` in the release ledger after validating the final text for every requested locale.
+
 Use `localized-store-assets` when installed. Capture real screens from the verified release experience on the checked phone and tablet layouts. Prepare the requested store icon, feature graphic, screenshots, listing copy, and alt text. Check the mapping between UI languages and store locales. If a listing translation uses screenshots with the app's default UI language, document the fallback and keep listing claims accurate. Verify dimensions, image order, and text limits. Reopen any authorized listing draft to confirm the saved result.
 
 ## 5. Verify the candidate and stage the release

@@ -1,6 +1,6 @@
 ---
 name: localized-store-assets
-description: Prepare, localize, and verify Google Play listing copy, icons, feature graphics, and real phone or tablet screenshots. Use for store asset packs and authorized Play Console listing updates, with optional Apple App Store assets when requested.
+description: Plan, render, localize, and verify ASO-ready Google Play screenshots, feature graphics, icons, and listing copy from real phone or tablet captures. Use for store screenshot sets, asset packs, and authorized Play Console listing updates, with optional Apple App Store assets when requested.
 license: MIT
 ---
 
@@ -16,6 +16,15 @@ For a full Android release, follow `google-play-release` for sequencing. Start p
 2. Verify the actual window and layout for each requested device group before capture. Reuse QA evidence for the same build and device configuration when it covers the intended screens. On tablets, try supported portrait and landscape states and a narrow or resized window when applicable. If the layout clips or wastes space, compare window dimensions in logical units, insets, orientation declarations, and breakpoint decisions. Check scroll reachability, focus, and large text where relevant. Distinguish app layout from platform letterboxing and a mismatched export artboard. Fix in-scope UI issues and recheck the affected screens, or report the gap as a blocker for that capture.
 3. Use the supplied screenshot and localization tools or the project’s existing capture workflow. Target the intended device explicitly. Capture real screens with the app’s own branding and locally seeded or approved sample data. Check frames for personal information, notifications, debug overlays, and sandbox purchase UI before export.
 4. Use an export orientation that fits the native capture. Keep the UI large enough to read at listing size and preserve aspect ratio. Review the rendered images upright even when the source image carries rotation metadata. Put the most representative actions first and keep marketing overlays short. Use only artwork the user owns or is authorized to use.
+
+## Plan and render the screenshot story
+
+Follow [screenshot-story.md](references/screenshot-story.md). Reuse an existing `screenshot-plan.json` and its captures when they match the build.
+
+1. Capture the planned screens with `scripts/store_capture.sh`, which sets a clean demo status bar and saves files with fixed names.
+2. Write the plan. Slot 1 shows the core experience. Slots 2–3 carry the strongest benefits. Each later slide sells one feature. Write one benefit headline of 3–6 words per slide with one emphasis word. Take target keywords per locale from `rankwell-store-listing` and use them in App Store captions for slots 1–3. For Google Play, keep them in the listing text.
+3. Run `python3 scripts/shot_plan.py <plan>` and fix every `FAIL`. Review each `WARN`. The checker enforces store wording rules, Play's 20% caption limit, alt text length, slot 1, gameplay count and capture size.
+4. Run `python3 scripts/render_shots.py <plan> --out <pack>`. Open the `Review/` sheets at thumbnail size, revise weak slides and render again. If Pillow is unavailable, the script prints `SKIP`. Build the same layout with the project's own tooling instead and apply the same checks by hand.
 
 ## Localize the listing and verify the deliverable
 

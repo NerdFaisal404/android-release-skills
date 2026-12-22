@@ -21,7 +21,7 @@ Capture the screens the plan needs from the verified build on the intended devic
 
 ## 2. Plan the story
 
-Write `screenshot-plan.json` next to the captures. Paths are relative to the plan.
+Write `screenshot-plan.json` in the app repository, starting from [screenshot-plan.example.json](screenshot-plan.example.json). Paths are relative to the plan.
 
 ```json
 {

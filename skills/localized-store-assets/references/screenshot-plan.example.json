@@ -1,0 +1,57 @@
+{
+  "app": "Your App",
+  "build": "1.0.0 (1), Pixel 8 emulator API 35",
+  "category": "game",
+  "locales": ["en-US"],
+  "keywords": {"en-US": ["puzzle game", "brain"]},
+  "font": "assets/fonts/Display.ttf",
+  "theme": {"background": ["#FFF4D9", "#FFCF5C"], "text": "#1D1A2C", "accent": "#5B3FD1", "matte": "#FFFFFF"},
+  "stores": {"google-play": ["phone"]},
+  "listing_copy": {"google-play": "store/listing/{locale}"},
+  "feature_graphic": {
+    "headline": {"en-US": "Replace with\nyour brand line"},
+    "emphasis": {"en-US": "brand"},
+    "art": "store/feature-art.png",
+    "alt": {"en-US": "Describe the banner artwork"}
+  },
+  "slides": [
+    {
+      "id": "hook", "kind": "gameplay", "layout": "hero",
+      "capture": ".release/store-captures/{group}/hook.png",
+      "eyebrow": {"en-US": "SHORT LABEL"},
+      "headline": {"en-US": "Your main\nbenefit here"},
+      "emphasis": {"en-US": "benefit"},
+      "alt": {"en-US": "Describe what this screen shows"}
+    },
+    {
+      "id": "core-1", "kind": "gameplay", "layout": "caption-top",
+      "capture": ".release/store-captures/{group}/core-1.png",
+      "headline": {"en-US": "Second strongest\nbenefit"},
+      "emphasis": {"en-US": "Second"},
+      "alt": {"en-US": "Describe what this screen shows"},
+      "background": ["#F1EBFF", "#C7B6FF"]
+    },
+    {
+      "id": "core-2", "kind": "gameplay", "layout": "caption-bottom",
+      "capture": ".release/store-captures/{group}/core-2.png",
+      "headline": {"en-US": "Third benefit\nin few words"},
+      "emphasis": {"en-US": "Third"},
+      "alt": {"en-US": "Describe what this screen shows"}
+    },
+    {
+      "id": "feature", "kind": "gameplay", "layout": "caption-top",
+      "capture": ".release/store-captures/{group}/feature.png",
+      "headline": {"en-US": "One feature\nper slide"},
+      "emphasis": {"en-US": "feature"},
+      "alt": {"en-US": "Describe what this screen shows"},
+      "background": ["#E6F8EF", "#9EE3C2"]
+    },
+    {
+      "id": "range", "kind": "reward", "layout": "caption-bottom",
+      "capture": ".release/store-captures/{group}/range.png",
+      "headline": {"en-US": "Show the range\nof content"},
+      "emphasis": {"en-US": "range"},
+      "alt": {"en-US": "Describe what this screen shows"}
+    }
+  ]
+}

@@ -471,6 +471,13 @@ class ShotPlanTest(Temp):
         self.assertIn("none of the target keywords", warns)
         self.assertIn("same layout", warns)
 
+    def test_example_plan_only_lacks_captures(self):
+        example = ASSETS.parent / "references/screenshot-plan.example.json"
+        code, result = self.run_plan(example)
+        fails = {r["message"].split(":")[0] for r in result["problems"] if r["status"] == "FAIL"}
+        self.assertEqual(code, 1)
+        self.assertEqual(fails, {"capture not found", "art not found"}, result)
+
     @unittest.skipUnless(have_pillow(), "Pillow not installed")
     def test_render_builds_a_pack_that_passes_assets_check(self):
         path, _ = self.plan(stores={"google-play": ["phone"]})

@@ -99,6 +99,24 @@ Invoke `$localized-store-assets` in Codex or `/localized-store-assets` in Claude
 
 > Make Google Play phone screenshots and a feature graphic for this build in English (U.S.). Capture the screens on the emulator, plan the story with my Rankwell keywords, and show me the review sheet before the upload pack.
 
+### Try it on your own app
+
+Install the skills as shown above, then install Pillow once with `python3 -m pip install pillow`. Run these commands from the app repository with the release build open on an emulator. For Codex, set `S=.agents/skills/localized-store-assets/scripts` instead.
+
+```sh
+S=.claude/skills/localized-store-assets/scripts
+bash "$S/store_capture.sh" --demo on          # clean status bar
+bash "$S/store_capture.sh" --name hook        # open each screen, then capture it
+bash "$S/store_capture.sh" --name core-1
+bash "$S/store_capture.sh" --demo off
+cp .claude/skills/localized-store-assets/references/screenshot-plan.example.json screenshot-plan.json
+python3 "$S/shot_plan.py" screenshot-plan.json                     # fix every FAIL
+python3 "$S/render_shots.py" screenshot-plan.json --out store-pack
+python3 "$S/assets_check.py" store-pack
+```
+
+Captures are saved under `.release/store-captures/phone/` or `tablet/`. In `screenshot-plan.json`, write one slide per capture with its headline, emphasis word, and alt text, and set your font, colors, and listing copy folder. Open `store-pack/Review/` to check every slide at search-result size before uploading. Leave `Review/` out of the upload. The [example plan](skills/localized-store-assets/references/screenshot-plan.example.json) has five slides for a game.
+
 ## Run a first release
 
 Start a session in the app repository. Invoke `$google-play-release` in Codex or `/google-play-release` in Claude Code. Use the [first-release prompt](examples/first-release.md) or start with this request.

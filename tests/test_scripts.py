@@ -1,5 +1,6 @@
 """Offline tests for the skill scripts. Run: python3 -m unittest discover tests"""
 
+import importlib.util
 import json
 import os
 import shutil
@@ -402,6 +403,135 @@ android {
         self.assertEqual(found["targetSdk"], "35")
         self.assertEqual(found["flavors"], ["free", "pro"])
         self.assertTrue(found["releaseSigning"])
+
+
+def have_pillow():
+    return importlib.util.find_spec("PIL") is not None
+
+
+class ShotPlanTest(Temp):
+    def plan(self, **changes):
+        slides = []
+        for n, (kind, layout, head, emphasis) in enumerate((
+                ("gameplay", "hero", "Brain puzzles\nfor every break", "puzzles"),
+                ("gameplay", "caption-top", "Logic puzzles\nthat light up", "light"),
+                ("gameplay", "caption-bottom", "Plan the\nperfect route", "route")), 1):
+            png(self.tmp / f"captures/{n}.png", 1080, 2160)
+            slides.append({"id": f"s{n}", "kind": kind, "layout": layout, "capture": f"captures/{n}.png",
+                           "headline": {"en-US": head}, "emphasis": {"en-US": emphasis},
+                           "alt": {"en-US": f"Puzzle screen {n}"}})
+        (self.tmp / "listing/en-US").mkdir(parents=True)
+        for name, text in (("App-Name.txt", "Mind Mix"), ("Short-Description.txt", "Eight puzzle games."),
+                           ("Full-Description.txt", "Puzzles for a short break.")):
+            (self.tmp / "listing/en-US" / name).write_text(text, encoding="utf-8")
+        plan = {"app": "Mind Mix", "category": "game", "locales": ["en-US"],
+                "keywords": {"en-US": ["brain puzzles", "logic"]},
+                "stores": {"google-play": ["phone"], "app-store": ["iphone-6.9"]},
+                "listing_copy": {"google-play": "listing/{locale}"},
+                "feature_graphic": {"headline": {"en-US": "Eight puzzle games"}, "emphasis": {"en-US": "puzzle"}},
+                "slides": slides}
+        plan.update(changes)
+        path = self.tmp / "screenshot-plan.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        return path, plan
+
+    def run_plan(self, path):
+        out = subprocess.run([sys.executable, str(ASSETS / "shot_plan.py"), "--json", str(path)],
+                             capture_output=True, text=True)
+        return out.returncode, json.loads(out.stdout)
+
+    def test_good_plan_passes_and_reports_keywords(self):
+        path, _ = self.plan()
+        code, result = self.run_plan(path)
+        self.assertEqual(code, 0, result)
+        rows = {r["path"]: r for r in result["problems"]}
+        self.assertIn("brain puzzles (01)", rows["keywords en-US"]["message"])
+
+    def test_store_rules_and_story_problems_fail(self):
+        path, plan = self.plan()
+        plan["slides"][0].update(kind="login", headline={"en-US": "Best puzzle app.\nDownload now"})
+        plan["slides"][1]["alt"] = {"en-US": "x" * 141}
+        plan["slides"][2]["capture"] = "captures/missing.png"
+        plan["slides"][2]["emphasis"] = {"en-US": "stars"}
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        code, result = self.run_plan(path)
+        messages = " | ".join(r["message"] for r in result["problems"] if r["status"] == "FAIL")
+        self.assertEqual(code, 1)
+        for expected in ("slot 1 shows a login", "ranking or novelty claim", "call to action",
+                         "alt text 141/140", "capture not found", "emphasis 'stars'"):
+            self.assertIn(expected, messages)
+
+    def test_missing_caption_keywords_and_repeated_layout_warn(self):
+        path, plan = self.plan(keywords={"en-US": ["sudoku"]})
+        plan["slides"][1]["layout"] = "hero"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        code, result = self.run_plan(path)
+        warns = " | ".join(r["message"] for r in result["problems"] if r["status"] == "WARN")
+        self.assertEqual(code, 0)
+        self.assertIn("none of the target keywords", warns)
+        self.assertIn("same layout", warns)
+
+    @unittest.skipUnless(have_pillow(), "Pillow not installed")
+    def test_render_builds_a_pack_that_passes_assets_check(self):
+        path, _ = self.plan(stores={"google-play": ["phone"]})
+        pack = self.tmp / "pack"
+        out = subprocess.run([sys.executable, str(ASSETS / "render_shots.py"), str(path), "--out", str(pack)],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("caption covers", out.stdout)
+        loc = pack / "Google-Play/en-US"
+        self.assertEqual(sorted(p.name for p in (loc / "Screenshots/phone").iterdir()), ["01.png", "02.png", "03.png"])
+        self.assertTrue((loc / "Feature-Graphic.png").exists())
+        self.assertTrue((pack / "Review/google-play-en-US-phone.png").exists())
+        check = subprocess.run([sys.executable, str(ASSETS / "assets_check.py"), "--json", str(pack)],
+                               capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout)
+
+    @unittest.skipUnless(have_pillow(), "Pillow not installed")
+    def test_render_refuses_a_failing_plan(self):
+        path, plan = self.plan()
+        plan["slides"][0]["headline"] = {"en-US": "Top puzzles"}
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        out = subprocess.run([sys.executable, str(ASSETS / "render_shots.py"), str(path), "--out",
+                              str(self.tmp / "pack")], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 1)
+        self.assertFalse((self.tmp / "pack").exists())
+
+
+class StoreCaptureTest(Temp):
+    FAKE_ADB = r"""#!/usr/bin/env bash
+echo "$*" >>"$FAKE_LOG"
+[[ "$1" == devices ]] && { printf 'List of devices attached\nemulator-5556\tdevice\n'; exit 0; }
+shift 2
+case "$1 $2" in
+  "shell wm") [[ "$3" == size ]] && echo "Physical size: 2560x1600" || echo "Physical density: 320" ;;
+  "exec-out screencap") printf '\x89PNG\r\n\x1a\n' ;;
+  *) exit 0 ;;
+esac
+"""
+
+    def run_capture(self, *args):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        write_exec(bin_dir / "adb", self.FAKE_ADB)
+        env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(self.tmp / "adb.log"))
+        return subprocess.run(["bash", str(ASSETS / "store_capture.sh"), "--out", str(self.tmp / "caps"), *args],
+                              capture_output=True, text=True, env=env)
+
+    def test_demo_mode_and_tablet_capture(self):
+        out = self.run_capture("--demo", "on", "--name", "01-journey")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        log = (self.tmp / "adb.log").read_text()
+        self.assertIn("command clock -e hhmm 1200", log)
+        self.assertIn("command notifications -e visible false", log)
+        self.assertTrue((self.tmp / "caps/tablet/01-journey.png").exists())
+        off = self.run_capture("--demo", "off")
+        self.assertIn("command exit", (self.tmp / "adb.log").read_text())
+        self.assertIn("restored", off.stdout)
+
+    def test_rejects_unsafe_names(self):
+        out = self.run_capture("--name", "../x")
+        self.assertEqual(out.returncode, 2)
 
 
 if __name__ == "__main__":

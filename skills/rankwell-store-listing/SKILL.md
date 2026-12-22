@@ -30,7 +30,7 @@ Play tags are selected in **Store settings → App category → Manage tags**. T
 
 - For a registered app, use `listing_check` with the Apple fields `name`, `subtitle`, `description`, and `keywords`, or `play_listing_check` with `title`, `short_description`, and `full_description`. Send only the requested fields and verify that the check used the intended baseline when editing existing copy. Fix issues and recheck the exact text to be pasted.
 - If Rankwell or the app record is unavailable, finish the draft using the facts and public evidence available. Check the final character counts and Apple keyword UTF-8 byte count locally. For a full upload pack, use the copy checker and file layout in the `localized-store-assets` skill if installed. Mark unavailable ranking, private listing data, and unverified tags in the handoff.
-- Deliver the approved or proposed text by store and locale with field counts, tag status, and any missing evidence. For updates, include the current and proposed values for changed fields when the current copy is available.
+- Deliver the approved or proposed text by store and locale with field counts, tag status, and any missing evidence. When screenshots are in scope, pass the chosen target keywords per locale to the `keywords` field of `localized-store-assets`' screenshot plan, and pass the saved copy folders to its `listing_copy` field. For updates, include the current and proposed values for changed fields when the current copy is available.
 
 ## 4. Apply and verify when authorized
 

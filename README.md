@@ -19,7 +19,7 @@ flowchart TD
     Test -->|Blocked| Diagnose["Diagnose the failure and rerun purchase checks"]
     Diagnose --> Test
     Sales -->|No| Copy
-    Copy --> Assets["Capture and localize store assets"]
+    Copy --> Assets["Plan, capture, render, and check store screenshots"]
     Assets --> Draft["Complete App content, testing, and the release draft"]
     Draft --> Release["Submit or publish as authorized"]
     Release --> Status["Verify Play status and delivered build"]
@@ -32,11 +32,11 @@ Device QA checks the installed app. It covers fresh onboarding, the home screen 
 | [`google-play-release`](skills/google-play-release/SKILL.md) | Runs the release in order, from device QA and billing decisions through Play registration, signed bundle checks, reviewer access, testing, and rollout. |
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
 | [`rankwell-store-listing`](skills/rankwell-store-listing/SKILL.md) | Researches and checks titles, descriptions, App Store keywords, and Play tag recommendations by locale. |
-| [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Captures verified Android screens, localizes listing copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
+| [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Plans an ASO screenshot story, captures verified screens, renders store-sized screenshots and the feature graphic, localizes copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
 
 ## Scripts and release state
 
-Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP` output, so the agent reads results instead of rebuilding commands each run. They use Python 3 and the standard library, plus `adb`, `bundletool`, and a JDK where a check needs them. A missing tool is reported as `SKIP`, never as a pass.
+Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP` output, so the agent reads results instead of rebuilding commands each run. They use Python 3 and the standard library, plus `adb`, `bundletool`, a JDK, or Pillow where a step needs them. A missing tool is reported as `SKIP`, never as a pass.
 
 | Script | Checks |
 | --- | --- |
@@ -44,6 +44,9 @@ Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP`
 | [`aab_check.py`](skills/google-play-release/scripts/aab_check.py) | Bundle validity, manifest identity, target SDK, upload certificate, `jarsigner`, and 16 KB native alignment |
 | [`qa_run.sh`](skills/google-play-release/scripts/qa_run.sh) | Install, launch, screenshots, and crash check on one device, per app locale |
 | [`release_state.py`](skills/google-play-release/scripts/release_state.py) | A `.release/state.json` ledger tied to the build hash, with stale detection and a `gate` command for checkpoints |
+| [`store_capture.sh`](skills/localized-store-assets/scripts/store_capture.sh) | Demo-mode status bar and fixed-name captures per device group |
+| [`shot_plan.py`](skills/localized-store-assets/scripts/shot_plan.py) | Screenshot plan: slot 1, layout rhythm, gameplay count, store wording rules, alt text, App Store caption keywords, and capture size |
+| [`render_shots.py`](skills/localized-store-assets/scripts/render_shots.py) | Store-sized screenshots, feature graphic, alt text, Play's 20% caption limit, and thumbnail review sheets (needs Pillow) |
 | [`assets_check.py`](skills/localized-store-assets/scripts/assets_check.py) | Store pack images, numbering, alt text, and listing copy limits for every locale |
 
 Each session starts with `preflight.py`, which lists release work already in the project (ledger, built bundles, fastlane or Gradle Play Publisher metadata, store packs, billing SDKs), and `release_state.py next`, which skips finished stages and names the first open one. The scripts skip checks that already passed on the same build. Every skipped or blocked check needs a recorded reason. `release_state.py clean` removes results and captures from earlier builds. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
@@ -89,6 +92,12 @@ Invoke `$rankwell-store-listing` in Codex or `/rankwell-store-listing` in Claude
 3. Hand the approved copy to `localized-store-assets` when screenshots or upload packs are needed. Apply store changes only within the authorized scope, then reopen the listing to verify what was saved.
 
 > Prepare a draft Google Play listing for this release in English (U.S.). Use Rankwell for the title and descriptions, suggest relevant Play Console tags, and mark anything you cannot verify. Give me the exact text and field counts for review.
+
+## Make ASO-ready store screenshots
+
+Invoke `$localized-store-assets` in Codex or `/localized-store-assets` in Claude Code after device QA. The skill captures real screens with a clean status bar and writes a `screenshot-plan.json`. Slot 1 shows the core experience, and each later slide sells one benefit in a short headline. The skill checks the plan against Play and App Store screenshot rules, then renders every device size with a thumbnail review sheet. [Screenshot story and listing flow](skills/localized-store-assets/references/screenshot-story.md)
+
+> Make Google Play phone screenshots and a feature graphic for this build in English (U.S.). Capture the screens on the emulator, plan the story with my Rankwell keywords, and show me the review sheet before the upload pack.
 
 ## Run a first release
 

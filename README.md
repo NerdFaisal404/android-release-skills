@@ -1,8 +1,12 @@
-# Android Release Skills
+# Mobile Release Skills
 
-Release Android apps on Google Play with Codex or Claude Code. Start with a real phone emulator and tablet run, then use the results to prepare the listing and release. These [Agent Skills](https://agentskills.io/specification) cover launches and updates, with Rankwell-assisted listing copy for Google Play and the Apple App Store.
+Build and verify Android and iOS releases with Codex or Claude Code. These [Agent Skills](https://agentskills.io/specification) cover Google Play launches and updates, iOS builds and TestFlight, and Rankwell-assisted store listings.
 
 ## Release workflow
+
+Use `google-play-release` for Android and Google Play. Use `ios-testflight-release` for iOS release preparation, a direct iPhone or iPad install, or TestFlight. For a cross-platform project, the requested destination determines which flow to use.
+
+### Google Play
 
 ```mermaid
 flowchart TD
@@ -27,9 +31,14 @@ flowchart TD
 
 Device QA checks the installed app. It covers fresh onboarding, the home screen and primary flow, actual UI languages and fallback, tablet layout, and the launcher icon. A screenshot can document a bug during QA. Store screenshot production begins once device QA and any applicable purchase verification pass.
 
+### iOS and TestFlight
+
+Verify the iOS target, tests, simulator app, and Home Screen icon. For a device install, use the selected Apple Developer team and verify signing, provisioning, and launch. For TestFlight, match the team and bundle ID in App Store Connect, choose the next build number, verify the icon in the signed distribution package, then confirm processing and tester access in the requested scope.
+
 | Skill | What it covers |
 | --- | --- |
 | [`google-play-release`](skills/google-play-release/SKILL.md) | Runs the release in order, from device QA and billing decisions through Play registration, signed bundle checks, reviewer access, testing, and rollout. |
+| [`ios-testflight-release`](skills/ios-testflight-release/SKILL.md) | Verifies iOS builds, app icons, and signing, installs on registered devices, and uploads and verifies TestFlight builds. |
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
 | [`rankwell-store-listing`](skills/rankwell-store-listing/SKILL.md) | Researches and checks titles, descriptions, App Store keywords, and Play tag recommendations by locale. |
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Plans an ASO screenshot story, captures verified screens, renders store-sized screenshots and the feature graphic, localizes copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
@@ -49,7 +58,7 @@ Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP`
 | [`render_shots.py`](skills/localized-store-assets/scripts/render_shots.py) | Store-sized screenshots, feature graphic, alt text, Play's 20% caption limit, and thumbnail review sheets (needs Pillow) |
 | [`assets_check.py`](skills/localized-store-assets/scripts/assets_check.py) | Store pack images, numbering, alt text, and listing copy limits for every locale |
 
-Each session starts with `preflight.py`, which lists release work already in the project (ledger, built bundles, fastlane or Gradle Play Publisher metadata, store packs, billing SDKs), and `release_state.py next`, which skips finished stages and names the first open one. The scripts skip checks that already passed on the same build. Every skipped or blocked check needs a recorded reason. `release_state.py clean` removes results and captures from earlier builds. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
+Each Google Play release session starts with `preflight.py`, which lists release work already in the project (ledger, built bundles, fastlane or Gradle Play Publisher metadata, store packs, billing SDKs), and `release_state.py next`, which skips finished stages and names the first open one. The scripts skip checks that already passed on the same build. Every skipped or blocked check needs a recorded reason. `release_state.py clean` removes results and captures from earlier builds. See [scripts and state](skills/google-play-release/references/scripts-and-state.md). Run the offline tests with `python3 -m unittest discover tests`.
 
 ## Install
 
@@ -58,16 +67,16 @@ Run these commands from your app repository with a version of GitHub CLI that in
 **Codex**
 
 ```sh
-for skill in google-play-release rankwell-store-listing localized-store-assets revenuecat-android; do
-  gh skill install NerdFaisal404/android-release-skills "$skill" --agent codex --scope project || break
+for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
+  gh skill install NerdFaisal404/mobile-release-skills "$skill" --agent codex --scope project || break
 done
 ```
 
 **Claude Code**
 
 ```sh
-for skill in google-play-release rankwell-store-listing localized-store-assets revenuecat-android; do
-  gh skill install NerdFaisal404/android-release-skills "$skill" --agent claude-code --scope project || break
+for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
+  gh skill install NerdFaisal404/mobile-release-skills "$skill" --agent claude-code --scope project || break
 done
 ```
 
@@ -117,13 +126,21 @@ python3 "$S/assets_check.py" store-pack
 
 Captures are saved under `.release/store-captures/phone/` or `tablet/`. In `screenshot-plan.json`, write one slide per capture with its headline, emphasis word, and alt text, and set your font, colors, and listing copy folder. Open `store-pack/Review/` to check every slide at search-result size before uploading. Leave `Review/` out of the upload. The [example plan](skills/localized-store-assets/references/screenshot-plan.example.json) has five slides for a game.
 
-## Run a first release
+## Run a first Google Play release
 
 Start a session in the app repository. Invoke `$google-play-release` in Codex or `/google-play-release` in Claude Code. Use the [first-release prompt](examples/first-release.md) or start with this request.
 
 > Check this app for its first Google Play release. Run it on an Android phone emulator and a tablet first. Verify onboarding, home, the primary flow, supported UI languages, and the launcher icon. Identify whether this build has in-app purchases. Work locally and tell me what still needs Play Console access.
 
 For a Console run, give the agent the target developer account, track, markets, and the actions you authorize. For an update, include the existing package and signing context. The handoff shows the build, device and locale coverage, billing results, artifact paths, any blockers, and the observed Play status.
+
+## Build for TestFlight
+
+Start a session in the iOS app repository. Mention TestFlight or invoke `$ios-testflight-release` in Codex or `/ios-testflight-release` in Claude Code.
+
+> Build this iOS app, verify the Home Screen icon on an iPhone simulator, and upload the next TestFlight build. Use the Apple Developer team that owns the existing App Store Connect record and distribute to the existing internal testing group. Confirm processing and show me the build link and icon.
+
+For a local run, request an iOS readiness check or a direct install on a registered iPhone. The [Xcode and TestFlight reference](skills/ios-testflight-release/references/xcode-and-testflight.md) covers both routes.
 
 ## Example from a Google Play release
 

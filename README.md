@@ -62,13 +62,13 @@ Each Google Play release session starts with `preflight.py`, which lists release
 
 ## Install
 
-Run these commands from your app repository with a version of GitHub CLI that includes `gh skill install`.
+Run these commands from your app repository with a version of GitHub CLI that includes `gh skill install`. They install from the current `main` branch. To try a skill from a pull request, pin its commit SHA in place of `main`.
 
 **Codex**
 
 ```sh
 for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
-  gh skill install NerdFaisal404/mobile-release-skills "$skill" --agent codex --scope project || break
+  gh skill install NerdFaisal404/mobile-release-skills "$skill" --pin main --agent codex --scope project || break
 done
 ```
 
@@ -76,7 +76,7 @@ done
 
 ```sh
 for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
-  gh skill install NerdFaisal404/mobile-release-skills "$skill" --agent claude-code --scope project || break
+  gh skill install NerdFaisal404/mobile-release-skills "$skill" --pin main --agent claude-code --scope project || break
 done
 ```
 

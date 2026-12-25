@@ -1,8 +1,11 @@
 """Offline tests for the skill scripts. Run: python3 -m unittest discover tests"""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import plistlib
 import shutil
 import stat
 import struct
@@ -17,8 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLAY = ROOT / "skills/google-play-release/scripts"
 ASSETS = ROOT / "skills/localized-store-assets/scripts"
-sys.path[:0] = [str(PLAY), str(ASSETS)]
+IOS = ROOT / "skills/ios-app-store-release/scripts"
+sys.path[:0] = [str(PLAY), str(ASSETS), str(IOS)]
 
+import ios_release  # noqa: E402
 import release_state  # noqa: E402
 
 
@@ -403,6 +408,110 @@ android {
         self.assertEqual(found["targetSdk"], "35")
         self.assertEqual(found["flavors"], ["free", "pro"])
         self.assertTrue(found["releaseSigning"])
+
+
+class IosReleaseTest(Temp):
+    def run_cli(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ios_release.main(["--state", str(self.tmp / "ios.json"), *args])
+        return code, out.getvalue()
+
+    def start(self, version="1.0.0", build="1"):
+        return self.run_cli("start", "--bundle-id", "com.example.app", "--version", version, "--build", build)
+
+    def state(self, step):
+        return ios_release.state_of(ios_release.load(self.tmp / "ios.json"), step)[0]
+
+    def test_plan_names_the_next_step_and_what_the_user_does(self):
+        self.assertIn("NEXT audit:project", self.start()[1])
+        self.run_cli("record", "audit:project", "done")
+        plan = self.run_cli("plan")[1]
+        self.assertIn("NEXT audit:store", plan)
+        self.assertRegex(plan, r"audit:agreements .*<- you")
+
+    def test_new_build_and_version_reopen_only_what_depends_on_them(self):
+        self.start()
+        for step in ("draft:price-countries", "store:copy", "build:upload"):
+            self.run_cli("record", step, "done")
+        self.start(build="2")
+        self.assertEqual([self.state(s) for s in ("draft:price-countries", "store:copy", "build:upload")],
+                         ["done", "done", "reopened"])
+        self.start(version="1.1.0", build="3")
+        self.assertEqual([self.state(s) for s in ("draft:price-countries", "store:copy")], ["done", "reopened"])
+
+    def test_free_app_closes_purchase_steps(self):
+        self.start()
+        self.run_cli("record", "purchase:model", "not_applicable", "--note", "free, sells nothing")
+        for step in ("purchase:revenuecat", "purchase:restore", "app:purchase-code", "draft:purchase"):
+            self.assertEqual(self.state(step), "not_applicable")
+        self.assertEqual(self.state("app:privacy-policy"), "open")
+
+    def test_waiting_step_does_not_block_the_next_one(self):
+        self.start()
+        for step in ("audit:project", "audit:store", "audit:app-record"):
+            self.run_cli("record", step, "done")
+        self.run_cli("record", "audit:agreements", "waiting", "--note", "owner signs")
+        self.assertIn("NEXT purchase:model", self.run_cli("plan")[1])
+
+    def test_refuses_missing_reason_unknown_step_and_other_app(self):
+        self.start()
+        for args in (("record", "qa:simulator", "failed"), ("record", "nope", "done"),
+                     ("start", "--bundle-id", "com.other", "--version", "1", "--build", "1")):
+            with self.assertRaises(SystemExit):
+                self.run_cli(*args)
+
+    def test_build_number_can_wait_and_a_wrong_id_can_be_corrected(self):
+        self.assertIn("build not chosen", self.run_cli("start", "--bundle-id", "com.example.app", "--version", "1.0.0")[1])
+        self.run_cli("record", "audit:project", "done")
+        plan = self.run_cli("start", "--bundle-id", "com.real.app", "--replace-id", "--build", "4")[1]
+        self.assertIn("com.real.app 1.0.0 (4)", plan)
+        self.assertEqual(self.state("audit:project"), "done")
+
+    def ipa(self, extra=b"", devices=False, key=b"appl_" + b"a1" * 14):
+        path = self.tmp / "app.ipa"
+        profile = {"TeamIdentifier": ["TEAM123456"], "Entitlements": {"get-task-allow": False}}
+        if devices:
+            profile["ProvisionedDevices"] = ["x"]
+        info = {"CFBundleIdentifier": "com.example.app", "CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "1",
+                "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}}}
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("Payload/App.app/Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+            z.writestr("Payload/App.app/embedded.mobileprovision", b"cms" + plistlib.dumps(profile) + b"sig")
+            z.writestr("Payload/App.app/RevenueCat_RevenueCat.bundle/PrivacyInfo.xcprivacy", b"x")
+            z.writestr("Payload/App.app/App", b"\0" + key + b"\0" + extra + b"\0")
+        return path
+
+    def failures(self, path, **expected):
+        rows = ios_release.check_ipa(path, expected, True)
+        return [m for s, m in rows if s == "FAIL" and "code signature" not in m]
+
+    def test_good_ipa_passes_and_engine_symbols_are_not_secrets(self):
+        path = self.ipa(extra=b"sk_LocalizedLabelLongName")
+        self.assertEqual(self.failures(path, **{"bundle-id": "com.example.app", "team": "TEAM123456"}), [])
+
+    def test_bad_ipa_is_reported_without_printing_the_secret(self):
+        secret = b"sk_" + b"Ab3" * 10
+        found = self.failures(self.ipa(extra=secret, devices=True, key=b""), build="2")
+        text = " | ".join(found)
+        for part in ("build 1, expected 2", "not the App Store", "secret key inside App", "no appl_ key"):
+            self.assertIn(part, text)
+        self.assertNotIn(secret.decode(), text)
+
+    def test_scan_reads_the_project_and_flags_tracked_keys(self):
+        project = self.tmp / "ios/Runner.xcodeproj"
+        project.mkdir(parents=True)
+        (project / "project.pbxproj").write_text(
+            "PRODUCT_BUNDLE_IDENTIFIER = com.example.app;\nPRODUCT_BUNDLE_IDENTIFIER = com.example.app.RunnerTests;\n"
+            'DEVELOPMENT_TEAM = TEAM123456;\nTARGETED_DEVICE_FAMILY = "1,2";\n')
+        (self.tmp / "pubspec.yaml").write_text("version: 1.2.0+7\ndependencies:\n  purchases_flutter: ^9.0.0\n")
+        (self.tmp / "AuthKey_X.p8").write_text("x")
+        subprocess.run(["git", "init", "-q"], cwd=self.tmp, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.tmp, check=True)
+        text = "\n".join(f"{k} {v}" for k, v in ios_release.scan(self.tmp))
+        for part in ("Flutter", "bundle=com.example.app team=TEAM123456", "version 1.2.0+7", "RevenueCat", "AuthKey_X.p8",
+                     "placeholder bundle ID", "no git remote"):
+            self.assertIn(part, text)
 
 
 def have_pillow():

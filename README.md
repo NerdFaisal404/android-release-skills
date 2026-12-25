@@ -1,10 +1,10 @@
 # Mobile Release Skills
 
-Build and verify Android and iOS releases with Codex or Claude Code. These [Agent Skills](https://agentskills.io/specification) cover Google Play launches and updates, iOS builds and TestFlight, and Rankwell-assisted store listings.
+Build and verify Android and iOS releases with Codex or Claude Code. These [Agent Skills](https://agentskills.io/specification) cover Google Play launches and updates, iOS builds, TestFlight and App Store submission, and Rankwell-assisted store listings.
 
 ## Release workflow
 
-Use `google-play-release` for Android and Google Play. Use `ios-testflight-release` for iOS release preparation, a direct iPhone or iPad install, or TestFlight. For a cross-platform project, the requested destination determines which flow to use.
+Use `google-play-release` for Android and Google Play. Use `ios-app-store-release` for a whole App Store release, from RevenueCat to App Review. Use `ios-testflight-release` for an iOS build, a direct iPhone or iPad install, or TestFlight only. For a cross-platform project, the requested destination determines which flow to use.
 
 ### Google Play
 
@@ -39,6 +39,7 @@ Verify the iOS target, tests, simulator app, and Home Screen icon. For a device 
 | --- | --- |
 | [`google-play-release`](skills/google-play-release/SKILL.md) | Runs the release in order, from device QA and billing decisions through Play registration, signed bundle checks, reviewer access, testing, and rollout. |
 | [`ios-testflight-release`](skills/ios-testflight-release/SKILL.md) | Verifies iOS builds, app icons, and signing, installs on registered devices, and uploads and verifies TestFlight builds. |
+| [`ios-app-store-release`](skills/ios-app-store-release/SKILL.md) | Lists what an App Store release still needs, then works through RevenueCat, TestFlight, the App Store Connect draft and App Review in your signed-in Chrome. |
 | [`revenuecat-android`](skills/revenuecat-android/SKILL.md) | Connects Play to RevenueCat, maps products to entitlements, and verifies checkout and restore on the Play candidate. Use when the app uses RevenueCat. |
 | [`rankwell-store-listing`](skills/rankwell-store-listing/SKILL.md) | Researches and checks titles, descriptions, App Store keywords, and Play tag recommendations by locale. |
 | [`localized-store-assets`](skills/localized-store-assets/SKILL.md) | Plans an ASO screenshot story, captures verified screens, renders store-sized screenshots and the feature graphic, localizes copy and artwork, and checks the upload pack. Also supports App Store assets when requested. |
@@ -53,6 +54,7 @@ Repeatable checks run as small scripts with one-line `PASS`/`FAIL`/`WARN`/`SKIP`
 | [`aab_check.py`](skills/google-play-release/scripts/aab_check.py) | Bundle validity, manifest identity, target SDK, upload certificate, `jarsigner`, and 16 KB native alignment |
 | [`qa_run.sh`](skills/google-play-release/scripts/qa_run.sh) | Install, launch, screenshots, and crash check on one device, per app locale |
 | [`release_state.py`](skills/google-play-release/scripts/release_state.py) | A `.release/state.json` ledger tied to the build hash, with stale detection and a `gate` command for checkpoints |
+| [`ios_release.py`](skills/ios-app-store-release/scripts/ios_release.py) | iOS project scan, pending list and progress for an App Store release, and signed IPA checks |
 | [`store_capture.sh`](skills/localized-store-assets/scripts/store_capture.sh) | Demo-mode status bar and fixed-name captures per device group |
 | [`shot_plan.py`](skills/localized-store-assets/scripts/shot_plan.py) | Screenshot plan: slot 1, layout rhythm, gameplay count, store wording rules, alt text, App Store caption keywords, and capture size |
 | [`render_shots.py`](skills/localized-store-assets/scripts/render_shots.py) | Store-sized screenshots, feature graphic, alt text, Play's 20% caption limit, and thumbnail review sheets (needs Pillow) |
@@ -67,7 +69,7 @@ Run these commands from your app repository with a version of GitHub CLI that in
 **Codex**
 
 ```sh
-for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
+for skill in google-play-release ios-testflight-release ios-app-store-release rankwell-store-listing localized-store-assets revenuecat-android; do
   gh skill install NerdFaisal404/mobile-release-skills "$skill" --pin main --agent codex --scope project || break
 done
 ```
@@ -75,7 +77,7 @@ done
 **Claude Code**
 
 ```sh
-for skill in google-play-release ios-testflight-release rankwell-store-listing localized-store-assets revenuecat-android; do
+for skill in google-play-release ios-testflight-release ios-app-store-release rankwell-store-listing localized-store-assets revenuecat-android; do
   gh skill install NerdFaisal404/mobile-release-skills "$skill" --pin main --agent claude-code --scope project || break
 done
 ```
@@ -141,6 +143,32 @@ Start a session in the iOS app repository. Mention TestFlight or invoke `$ios-te
 > Build this iOS app, verify the Home Screen icon on an iPhone simulator, and upload the next TestFlight build. Use the Apple Developer team that owns the existing App Store Connect record and distribute to the existing internal testing group. Confirm processing and show me the build link and icon.
 
 For a local run, request an iOS readiness check or a direct install on a registered iPhone. The [Xcode and TestFlight reference](skills/ios-testflight-release/references/xcode-and-testflight.md) covers both routes.
+
+## Start an iOS App Store release
+
+Open Chrome, sign in to App Store Connect and RevenueCat, and start a session in the app repository. Claude Code needs its Chrome connection (`claude --chrome`). Then say:
+
+> Start iOS release
+
+The agent checks the project and both accounts, and shows what is finished, what it will do, and what only you can do. It then works through the list and remembers progress in `.release/ios-state.json`, so the same words resume the release in a later session.
+
+```mermaid
+flowchart TD
+    Start["Start iOS release"] --> List["Show the pending list"]
+    List --> Cat["Product and RevenueCat"]
+    Cat --> Code["App code and privacy policy"]
+    Code --> Sim["Simulator checks"]
+    Sim --> TF["TestFlight build, purchase and Restore"]
+    TF --> Assets["Listing copy and screenshots"]
+    Assets --> Draft["App Store Connect draft"]
+    Draft --> Yes{"You approve the summary?"}
+    Yes -->|Yes| Review["Submit to App Review"]
+    Yes -->|Change something| Draft
+```
+
+You type passwords and codes, decide agreements and the encryption answer, make the TestFlight purchase, and approve publishing the privacy answers, submitting and releasing. Add details to the first message when you know them:
+
+> Start iOS release. Pro is a one-time purchase at $4.99. Leave out France and mainland China.
 
 ## Example from a Google Play release
 
